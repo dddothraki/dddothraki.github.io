@@ -151,9 +151,12 @@
   // dagzaak: token van de server bij de start (voor de top 10). Komt het pas als je al naar het menu ging, dan bij de bewaarde zaak.
   function needToken() {
     if (!B || !spec || !spec.daily || !G || G.won || G.lbTok) return;
+    if (stats().daily[spec.date]) return;   // vandaag al opgelost: deze keer telt niet voor de top 10
     var g = G, date = spec.date;
     B.caseStart(function (tok) {
-      if (G === g) { if (!G.won && !G.lbTok) { G.lbTok = tok; save(); } return; }
+      // dezelfde dagzaak (ook als je intussen naar het menu ging en verder speelt): bij de zaak in het geheugen
+      if (spec && spec.daily && spec.date === date && G && !G.won) { if (!G.lbTok) { G.lbTok = tok; save(); } return; }
+      if (G === g) return;
       var ds = store.get('save.daily', null);
       if (ds && ds.spec && ds.spec.date === date && ds.G && !ds.G.won && !ds.G.lbTok) { ds.G.lbTok = tok; store.set('save.daily', ds); }
     });
@@ -625,6 +628,6 @@
   } else drawMenu();
   fit();
 
-  // voor tests: de huidige zaak (geen geheim: alles staat toch in de browser)
-  window.__pm = { zaak: function () { return Z; }, state: function () { return G; } };
+  // voor tests, alleen lokaal (de zaak is geen geheim, maar maak valsspelen voor de top 10 niet te makkelijk)
+  if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) window.__pm = { zaak: function () { return Z; }, state: function () { return G; } };
 })();

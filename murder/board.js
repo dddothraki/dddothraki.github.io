@@ -57,11 +57,13 @@
   var live = null, liveP = null, firstTop = null;
   function checkLive() {
     liveP = req('/top?game=' + GAME + meQ()).then(function (j) {
-      live = j.game === GAME && Array.isArray(j.rows);
+      // oude server: antwoordt met een ander spel. Foutpagina of storing: nog onbekend, later opnieuw.
+      if (j.game === GAME && Array.isArray(j.rows)) live = true;
+      else if (typeof j.game === 'string') live = false;
       if (live) firstTop = { j: j, at: Date.now() };
       liveP = null;
       drawMenu();
-      return live;
+      return live === true;
     }, function () { liveP = null; return false; }); // geen internet: later opnieuw
     return liveP;
   }
@@ -99,13 +101,17 @@
   function meQ() { var n = sureName(); return n ? '&me=' + encodeURIComponent(n) : ''; }
 
   // ---------- opgeloste dagzaak die nog naar de server moet ----------
+  // ook in het geheugen, voor als localStorage vol of geblokkeerd is
+  var memPending = null;
   function pending() {
-    var p = own.get('pending', null);
+    var p = own.get('pending', null) || memPending;
     if (!p || typeof p !== 'object' || typeof p.day !== 'string' || typeof p.tok !== 'string') return null;
     var today = nlDay(Date.now());
-    if (p.day !== today && p.day !== prevDay(today)) { own.del('pending'); return null; } // te oud: telt niet meer
+    if (p.day !== today && p.day !== prevDay(today)) { dropPending(); return null; } // te oud: telt niet meer
     return p;
   }
+  function setPending(p) { memPending = p; own.set('pending', p); }
+  function dropPending() { memPending = null; own.del('pending'); }
   function lastRank() { var l = own.get('last', null); return l && l.day === nlDay(Date.now()) && l.rank > 0 ? l.rank : 0; }
 
   // wat het eindscherm laat zien: null (niets), of {k: send|rank|old|join|first|offline|slow|cant|late, r, n}
@@ -144,30 +150,27 @@
       shared.set('claimed', true);
       F.open = false; F.code = false;
       if (p) {
-        own.del('pending');
+        dropPending();
         own.set('last', { day: j.day, rank: j.rank, total: j.total });
-        winState = { k: j.first ? 'rank' : 'old', r: j.rank, n: j.total };
+        // al binnen (bv. eerder verstuurd, antwoord niet aangekomen): is het deze oplossing, dan is het toch de eerste
+        var same = j.mine && j.mine.secs === p.secs && j.mine.hints === p.hints && j.mine.mistakes === p.mistakes;
+        winState = { k: j.first || same ? 'rank' : 'old', r: j.rank, n: j.total, d: j.day };
         formMsg('', '');
       } else formMsg(L.t(code ? 'lbWelcome' : 'lbNamed', { n: j.name }), 'good');
       B.data = null; firstTop = null; // lijst is veranderd
       if (B.open) load(true);
-    } else if (j.error === 'taken') {
-      F.open = true; F.code = true;
-      formMsg(L.t(code ? 'lbWrongCode' : 'lbTaken'), 'bad');
-      if (p) winState = { k: 'join' };
-    } else if (j.error === 'name') {
+    } else if (j.error === 'taken' || j.error === 'name' || j.error === 'key') {
       F.open = true;
-      formMsg(L.t('lbBadName'), 'bad');
-      if (p) winState = { k: 'join' };
-    } else if (j.error === 'key') {
-      F.open = true; F.code = true;
-      formMsg(L.t('lbBadCode'), 'bad');
+      if (j.error !== 'name') F.code = true;
+      formMsg(L.t(j.error === 'name' ? 'lbBadName' : j.error === 'key' ? 'lbBadCode' : code ? 'lbWrongCode' : 'lbTaken'), 'bad');
+      // niet vanzelf opnieuw proberen (dat telt mee voor het maximum per IP); de speler past de naam of code aan
+      if (p) { p.wait = true; setPending(p); winState = { k: 'join' }; }
     } else if (j.status === 429) {
       formMsg(L.t('lbSlow'), 'bad');
       if (p) winState = { k: 'slow' };
     } else if (p && (j.error === 'time' || j.error === 'token' || j.error === 'day' || j.error === 'score')) {
       // deze oplossing kan nooit meer tellen
-      own.del('pending');
+      dropPending();
       winState = { k: j.error === 'time' ? 'late' : 'cant' };
       formMsg('', '');
     } else {
@@ -178,7 +181,8 @@
   }
   // nog iets te versturen (vorige keer geen internet)? Alleen met een naam, en niet vaker dan eens per halve minuut.
   function retry() {
-    if (sending || !pending() || !myName() || Date.now() - lastTry < 30000) return;
+    var p = pending();
+    if (sending || !p || p.wait || !myName() || Date.now() - lastTry < 30000) return;
     post(myName());
   }
 
@@ -200,9 +204,10 @@
   }
 
   // ---------- top 10-venster ----------
-  var B = { open: false, data: null, at: 0, loading: false, err: false, back: null };
+  var B = { open: false, data: null, at: 0, loading: false, again: false, err: false, back: null };
   function load(force) {
-    if (B.loading) return;
+    if (B.loading) { if (force) B.again = true; return; } // de lijst die nu onderweg is kan al te oud zijn
+    B.again = false;
     if (!force && B.data && Date.now() - B.at < 15000) { draw(); return; }
     if (!force && firstTop && Date.now() - firstTop.at < 15000) { take(firstTop.j); firstTop = null; draw(); return; }
     B.loading = true; B.err = false;
@@ -213,7 +218,8 @@
         B.loading = false;
         if (Array.isArray(j.rows)) take(j); else B.err = true;
         draw(); drawMenu();
-      }, function () { B.loading = false; B.err = true; draw(); });
+        if (B.again) load(true);
+      }, function () { B.loading = false; B.err = true; draw(); if (B.again) load(true); });
     });
   }
   function take(j) {
@@ -316,6 +322,8 @@
     drawMenu();
   }
   function submitForm() {
+    var p = pending();
+    if (p && p.wait) { delete p.wait; setPending(p); } // de speler probeert het zelf opnieuw
     var code = F.code ? $('lbCode').value.trim() : '';
     post($('lbName').value, code || null);
   }
@@ -330,7 +338,8 @@
     if (!(winDaily && s)) return;
     var msg = $('winLbMsg'), btn = $('winLbBtn');
     var txt = { send: 'lbSending', rank: 'lbWinRank', old: 'lbWinOld', first: 'lbFirstOnly', offline: 'lbOffline', slow: 'lbSlow', cant: 'lbCant', late: 'lbLate' }[s.k];
-    msg.textContent = txt ? L.t(txt, { r: s.r, n: s.n }) : '';
+    if (s.k === 'rank' && s.d && s.d !== nlDay(Date.now())) txt = 'lbWinRankDay'; // zaak van gisteren, na middernacht opgelost
+    msg.textContent = txt ? L.t(txt, { r: s.r, n: s.n, d: s.d ? L.day(s.d) : '' }) : '';
     msg.className = 'how' + (s.k === 'rank' ? ' rank' : '');
     msg.classList.toggle('hidden', !txt);
     btn.textContent = L.t(s.k === 'join' ? 'lbJoin' : 'lbView');
@@ -353,18 +362,16 @@
     played: function () { whenLive().then(function (ok) { if (ok) countPlay(); }); },
     // dagzaak zonder token: token ophalen (start van de zaak). cb(token) bewaart het bij de zaak.
     caseStart: function (cb) {
-      if (tokBusy || Date.now() - tokAt < 20000) return;
+      if (tokBusy || live === false || Date.now() - tokAt < 4000) return;
       tokBusy = true; tokAt = Date.now();
-      whenLive().then(function (ok) {
-        if (!ok) { tokBusy = false; return; }
-        req('/start').then(function (j) { tokBusy = false; if (typeof j.token === 'string') cb(j.token); }, function () { tokBusy = false; });
-      });
+      // meteen, niet pas na de controle of de server Polder Murder kent: het token moet zo vroeg mogelijk zijn
+      req('/start').then(function (j) { tokBusy = false; if (typeof j.token === 'string') cb(j.token); }, function () { tokBusy = false; });
     },
     // dagzaak opgelost. r = {day, secs, hints, mistakes, tok} bij de eerste keer vandaag, anders null.
     solved: function (r) {
       if (!r) { winState = live === true ? { k: 'first' } : null; drawWin(); return; }
       if (!r.tok) { winState = live === true ? { k: 'late' } : null; drawWin(); return; }
-      own.set('pending', r);
+      setPending(r);
       winState = null;
       var name = myName();
       if (name) post(name);
@@ -388,6 +395,8 @@
     $('lbHaveCode').addEventListener('click', function () { F.code = true; drawMe(); $('lbCode').focus(); });
     ['lbName', 'lbCode'].forEach(function (id) {
       $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submitForm(); } });
+      // iOS laat de pagina soms verschoven staan als het toetsenbord dichtgaat
+      $(id).addEventListener('blur', function () { setTimeout(function () { window.scrollTo(0, 0); window.dispatchEvent(new Event('resize')); }, 60); });
     });
     // Escape sluit eerst dit venster (en niet ook het eindscherm eronder)
     window.addEventListener('keydown', function (e) {
