@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>DDD Games: Polder Dash, Ditch Jumper, Stampede, Polder Escape, Roll &amp; Steal an Egg</title>
-<meta name="description" content="Play Polder Dash, Ditch Jumper and Stampede in your browser, and our Roblox games Polder Escape (co-op horror) and Roll & Steal an Egg on EggMountain. All free.">
+<title>DDD Games: Polder Dash, Ditch Jumper, Stampede, Polder Murder, Polder Escape, Roll &amp; Steal an Egg</title>
+<meta name="description" content="Play Polder Dash, Ditch Jumper, Stampede and the Polder Murder puzzle in your browser, and our Roblox games Polder Escape (co-op horror) and Roll & Steal an Egg on EggMountain. All free.">
 <meta name="theme-color" content="#070b10">
 <meta property="og:title" content="DDD Games: play Polder Dash and Ditch Jumper now">
 <meta property="og:description" content="A haunted runner and a ditch-jumping game in your browser, plus our Roblox games Polder Escape and Roll & Steal an Egg. All free.">
@@ -61,6 +61,7 @@
   .dash + .dash { margin-top: 18px; }
   .jump .shot img { object-position: center 55%; }
   #stampede .shot img { object-position: center 42%; }   /* the herd sits in the middle of the picture */
+  #murder .shot img { object-position: center 12%; }     /* the farm map sits at the top of the picture */
   .dash p { margin: 0; color: #cfd6da; font-size: 17px; }
   .facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .facts li { font-size: 13px; color: var(--ink); background: rgba(255,255,255,.06); border: 1px solid var(--line); padding: 4px 10px; border-radius: 99px; }
@@ -132,10 +133,12 @@
     #play > article[data-g="jump"] { order: 4; }
     .board[data-game="jump"] { order: 5; margin-bottom: 30px; }
     #play > article[data-g="stampede"] { order: 6; margin-bottom: 18px; }
-    .board[data-game="stampede"] { order: 7; margin-bottom: 10px; }
+    .board[data-game="stampede"] { order: 7; margin-bottom: 30px; }
+    #play > article[data-g="murder"] { order: 8; margin-bottom: 10px; }
     #scores > .label { display: none; }
-    main.wrap > section[aria-labelledby="roblox-title"] { order: 8; }
+    main.wrap > section[aria-labelledby="roblox-title"] { order: 9; }
     .jump .shot img { object-position: center 42%; }
+    #murder .shot img { object-position: center 14%; }
     .top li { gap: 7px; padding: 7px 6px; font-size: 15px; }
     .top .mt { font-size: 12px; }
     .top .sc { min-width: 36px; }
@@ -159,6 +162,7 @@
       <a href="#dash">Polder Dash</a>
       <a href="#jump">Ditch Jumper</a>
       <a href="#stampede">Stampede</a>
+      <a href="#murder">Polder Murder</a>
       <a href="#top-scores">High scores</a>
       <a href="#polder-escape">Polder Escape</a>
       <a href="#roll-and-steal">Roll &amp; Steal</a>
@@ -169,7 +173,7 @@
 <main class="wrap">
   <div class="intro">
     <h1>Spooky Dutch nights &amp; <span>egg heists.</span></h1>
-    <p>Play Polder Dash, Ditch Jumper and Stampede right here in your browser, then grab your friends for our Roblox games. Everything is free.</p>
+    <p>Play Polder Dash, Ditch Jumper, Stampede and Polder Murder right here in your browser, then grab your friends for our Roblox games. Everything is free.</p>
   </div>
 
   <section id="play" aria-labelledby="dash-title">
@@ -220,6 +224,22 @@
           <li>💎 Unlock styles</li>
         </ul>
         <a class="btn play" href="stampede/">▶ Play Stampede</a>
+      </div>
+    </article>
+    <article class="card dash" id="murder" data-g="murder">
+      <div class="shot">
+        <img src="assets/murder_shot.jpg" alt="Polder Murder: a farm map in coloured rooms with a cow, tractors and tulips, the victim and two suspects already placed, and the clues below" width="540" height="912" loading="lazy">
+        <span class="badge">New · Puzzle</span>
+      </div>
+      <div class="body">
+        <h2 id="murder-title">POLDER <span>MURDER</span></h2>
+        <p>Someone was murdered on the farm. Put the suspects on the map, one in every row and every column, and use the clues to find out who was alone with the victim. A new case every day, the same for everyone.</p>
+        <ul class="facts">
+          <li>🔎 Logic puzzle</li>
+          <li>🗓 Case of the day</li>
+          <li>📱 Phone &amp; PC</li>
+        </ul>
+        <a class="btn play" href="murder/">▶ Play Polder Murder</a>
       </div>
     </article>
   </section>

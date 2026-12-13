@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Polder Murder: who did it on the farm?</title>
+<meta name="description" content="Free logic puzzle in your browser. Someone was murdered on the farm. Place the suspects, read the clues and find out who was alone with the victim. A new case every day.">
+<meta name="theme-color" content="#070b10">
+<meta property="og:title" content="Polder Murder: can you solve the case?">
+<meta property="og:description" content="Place the suspects on the farm, one in every row and column, and find out who was alone with the victim. A new case every day. Free, no download.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://dddothraki.github.io/assets/murder_card.jpg">
+<meta property="og:url" content="https://dddothraki.github.io/murder/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b10'/%3E%3Ccircle cx='27' cy='27' r='14' stroke='%23f2c14e' stroke-width='6' fill='none'/%3E%3Cpath d='M37 37 L52 52' stroke='%23f2c14e' stroke-width='8' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root { --bg:#070b10; --ink:#e9ecef; --muted:#9aa6ae; --gold:#f2c14e; --red:#e2483b; --green:#57c26a; --bs:320px; --n:5; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:radial-gradient(ellipse at 50% 20%, #0f1a22 0%, var(--bg) 70%) fixed; color:var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden; touch-action:manipulation;
+    -webkit-user-select:none; user-select:none; overscroll-behavior:none; }
+  .hidden { display:none !important; }
+  h1 { margin:0; font-size:56px; line-height:.92; letter-spacing:2px; font-weight:900; color:#f4f1e8; text-align:center;
+    text-shadow:0 0 24px rgba(242,193,78,.35), 0 4px 0 #000; }
+  h1 span { color:var(--gold); }
+  h2 { margin:0; font-size:24px; line-height:1.2; font-weight:900; }
+  p { margin:0; }
+  .tag { color:#cfd6da; font-size:16px; text-align:center; }
+  .how { color:var(--muted); font-size:13px; line-height:1.5; }
+  .how b { color:#cfd6da; }
+  button, .btn { font:inherit; border:0; cursor:pointer; border-radius:12px; padding:12px 20px; font-weight:800; font-size:17px;
+    color:#111; background:#e9ecef; text-decoration:none; display:inline-block; }
+  button:focus-visible, .btn:focus-visible { outline:3px solid #6fb7ff; outline-offset:2px; }
+  .big { font-size:22px; padding:15px 30px; background:var(--gold); box-shadow:0 4px 0 #a17b22; }
+  .big:active { transform:translateY(3px); box-shadow:0 1px 0 #a17b22; }
+  .big small { display:block; font-size:13px; font-weight:700; color:#3a2c08; margin-top:2px; }
+  .ghostbtn { background:transparent; color:#cfd6da; border:1px solid rgba(255,255,255,.25); font-size:15px; padding:9px 16px; }
+  .other { background:#1b2a36; color:var(--gold); box-shadow:0 4px 0 #000; line-height:1.25; border:1px solid rgba(242,193,78,.35); }
+  /* knoppen naar de andere DDD-spellen (in elk spel hetzelfde) */
+  .games { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+  .games .btn.other { font-size:14px; padding:9px 14px; }
+  .small-link { color:var(--muted); font-size:13px; }
+  .icon { width:38px; height:38px; padding:0; border-radius:10px; background:rgba(255,255,255,.08); color:#fff; font-size:17px;
+    border:1px solid rgba(255,255,255,.15); flex:none; }
+
+  /* ---------- menu ---------- */
+  #menu { position:fixed; inset:0; overflow-y:auto; -webkit-overflow-scrolling:touch; touch-action:pan-y; }
+  #menu .col { min-height:100%; max-width:420px; margin:0 auto; display:flex; flex-direction:column; align-items:center; justify-content:safe center; gap:12px;
+    padding:calc(22px + env(safe-area-inset-top)) 18px calc(22px + env(safe-area-inset-bottom)); text-align:center; }
+  #menu .big { width:100%; max-width:330px; }
+  .label { font-size:12px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--muted); margin-top:4px; }
+  .levels { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; width:100%; max-width:330px; }
+  .levels button { background:#1b2a36; color:var(--ink); border:1px solid rgba(242,193,78,.35); box-shadow:0 4px 0 #000; padding:10px 4px 8px;
+    display:flex; flex-direction:column; align-items:center; gap:1px; font-size:18px; }
+  .levels button:active { transform:translateY(3px); box-shadow:0 1px 0 #000; }
+  .levels small { font-size:12px; color:var(--muted); font-weight:700; }
+  .levels em { font-style:normal; font-size:12px; color:var(--gold); min-height:1.3em; }
+  #newHint { color:var(--green); font-weight:700; }
+
+  /* ---------- spel ---------- */
+  #play { position:fixed; inset:0; display:flex; flex-direction:column; gap:8px; max-width:520px; margin:0 auto;
+    padding:calc(6px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom)); }
+  #play .side { display:flex; flex-direction:column; gap:8px; flex:1 1 auto; min-height:0; }
+  #play.wide { max-width:1040px; display:grid; grid-template-columns:auto minmax(280px, 440px); grid-template-rows:auto 1fr; column-gap:18px; justify-content:center; }
+  #play.wide .bar { grid-column:1 / -1; }
+  #play.wide #board { align-self:start; }
+  .bar { display:flex; align-items:center; gap:8px; }
+  .bar .case { flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.15; }
+  .bar .case b { font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bar .case span { font-size:12px; color:var(--muted); }
+  #timer { font-weight:900; font-size:21px; color:var(--gold); font-variant-numeric:tabular-nums; min-width:52px; text-align:right; }
+
+  #board { --cs:calc(var(--bs) / var(--n)); width:var(--bs); height:var(--bs); flex:none; margin:0 auto; display:grid;
+    grid-template-columns:repeat(var(--n), 1fr); grid-template-rows:repeat(var(--n), 1fr);
+    border:3px solid #04070a; border-radius:10px; overflow:hidden; background:#04070a; box-sizing:content-box;
+    box-shadow:0 10px 30px rgba(0,0,0,.5); }
+  #board.shake { animation:shake .4s; }
+  @keyframes shake { 20% { transform:translateX(-7px); } 40% { transform:translateX(6px); } 60% { transform:translateX(-4px); } 80% { transform:translateX(3px); } }
+  .cell { position:relative; padding:0; margin:0; border-radius:0; background:var(--rc); box-shadow:none; min-width:0; min-height:0;
+    display:flex; align-items:center; justify-content:center; line-height:1; color:#fff; border-style:solid; font-size:calc(var(--cs) * .5); }
+  .cell:active { filter:brightness(1.15); }
+  .cell .rl { position:absolute; top:2px; left:3px; right:2px; font-size:max(8px, calc(var(--cs) * .15)); font-weight:900; text-transform:uppercase;
+    letter-spacing:.2px; color:rgba(255,255,255,.85); text-shadow:0 1px 0 rgba(0,0,0,.7), 0 0 3px rgba(0,0,0,.6); pointer-events:none; white-space:nowrap; overflow:hidden;
+    text-overflow:clip; text-align:left; z-index:4; }
+  .cell .th { pointer-events:none; }
+  .cell.blk { background-image:linear-gradient(rgba(0,0,0,.32), rgba(0,0,0,.32)); cursor:default; }
+  .cell.blk .th { font-size:calc(var(--cs) * .56); filter:drop-shadow(0 2px 0 rgba(0,0,0,.4)); }
+  .cell.std .th { font-size:calc(var(--cs) * .4); opacity:.95; }
+  .cell.std.occ .th { position:absolute; right:1px; bottom:1px; font-size:calc(var(--cs) * .27); z-index:3; }
+  .cell .x { font-size:calc(var(--cs) * .42); font-weight:900; color:rgba(255,255,255,.62); pointer-events:none; }
+  .cell.std .x { position:absolute; }
+  .cell .tk { position:absolute; left:13%; top:17%; width:74%; height:74%; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    background:rgba(250,246,235,.93); font-size:calc(var(--cs) * .46); box-shadow:0 2px 0 rgba(0,0,0,.45); border:2px solid rgba(0,0,0,.25);
+    pointer-events:none; z-index:2; }
+  .cell .tk.vic { border-color:var(--red); background:#ffe3df; }
+  .cell .tk.lock { border-color:var(--gold); }
+  .cell .tk.clash { border-color:#ff3b30; animation:pulse 1s infinite; }
+  .cell .tk.culprit { border-color:var(--gold); box-shadow:0 0 0 3px var(--gold), 0 0 18px 4px rgba(242,193,78,.8); }
+  @keyframes pulse { 50% { box-shadow:0 0 0 3px rgba(255,59,48,.55); } }
+  .cell.shade::after { content:''; position:absolute; inset:0; background:rgba(4,7,11,.4); pointer-events:none; z-index:1; }
+  .cell.crime::after { content:''; position:absolute; inset:0; background:rgba(242,193,78,.25); pointer-events:none; z-index:1; }
+
+  #tray { display:flex; gap:6px; justify-content:center; }
+  .pp { flex:1 1 0; max-width:74px; min-width:0; padding:3px 2px 2px; border-radius:12px; background:rgba(255,255,255,.08); color:#e9ecef;
+    display:flex; flex-direction:column; align-items:center; gap:0; border:2px solid transparent; font-size:12px; font-weight:800; position:relative; }
+  .pp .em { font-size:24px; line-height:1.12; }
+  .pp .nm { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pp.vic { border-color:rgba(226,72,59,.55); }
+  .pp.vic .nm { color:#ff9b8f; }
+  .pp.placed { opacity:.42; }
+  .pp.sel { border-color:var(--gold); background:rgba(242,193,78,.22); opacity:1; transform:translateY(-2px); }
+  .pp.clash { border-color:#ff3b30; opacity:1; }
+  .pp .lk { position:absolute; top:-4px; right:-2px; font-size:12px; }
+
+  .actions { display:flex; gap:8px; }
+  .actions .ghostbtn { flex:none; padding:9px 12px; font-size:15px; }
+  .actions .ghostbtn:disabled { opacity:.4; cursor:default; }
+  #accuseBtn { flex:1; font-size:18px; padding:10px 8px; }
+  #accuseBtn:disabled { background:#25313c; color:#7f8c96; box-shadow:0 4px 0 #11181e; cursor:default; }
+
+  #cluesBox { flex:1 1 auto; min-height:96px; overflow-y:auto; -webkit-overflow-scrolling:touch; touch-action:pan-y; background:rgba(255,255,255,.04);
+    border:1px solid rgba(255,255,255,.08); border-radius:12px; padding:8px 10px; }
+  #cluesBox .rule { color:var(--muted); font-size:13px; line-height:1.4; margin:0 0 2px; }
+  #clues { list-style:none; margin:0; padding:0; }
+  #clues li { padding:5px 6px; border-radius:8px; font-size:14.5px; line-height:1.45; cursor:pointer; }
+  #clues li + li { border-top:1px solid rgba(255,255,255,.06); }
+  #clues li.hot { background:rgba(242,193,78,.13); }
+  #clues li.done { opacity:.35; text-decoration:line-through; }
+  .who { font-weight:800; white-space:nowrap; }
+  .who.vic { color:#ff9b8f; }
+  .rm { padding:1px 6px; border-radius:6px; font-weight:800; color:#fff; white-space:nowrap; box-shadow:inset 0 0 0 1px rgba(255,255,255,.18); }
+  .thg { white-space:nowrap; font-weight:700; }
+
+  /* ---------- vensters ---------- */
+  .overlay { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; padding:16px;
+    background:rgba(4,7,11,.8); -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px); }
+  .sheet { width:100%; max-width:380px; max-height:calc(100% - 8px); overflow-y:auto; touch-action:pan-y; background:linear-gradient(180deg, #141d26, #0f161d);
+    border:1px solid rgba(255,255,255,.1); border-radius:18px; padding:20px 18px; display:flex; flex-direction:column; align-items:center; gap:12px;
+    text-align:center; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+  .sheet .big { width:100%; }
+  .rules { text-align:left; margin:0; padding-left:22px; display:flex; flex-direction:column; gap:8px; font-size:15px; line-height:1.45; color:#dfe4e7; }
+  .rules b { color:#fff; }
+  .suspects { display:grid; grid-template-columns:repeat(auto-fill, minmax(96px, 1fr)); gap:8px; width:100%; }
+  .suspects button { background:#1b2a36; color:var(--ink); border:1px solid rgba(255,255,255,.14); box-shadow:0 4px 0 #000; padding:10px 4px;
+    display:flex; flex-direction:column; align-items:center; gap:2px; font-size:13px; }
+  .suspects button .em { font-size:34px; line-height:1.1; }
+  .suspects button:active { transform:translateY(3px); box-shadow:0 1px 0 #000; }
+  #winTitle { font-size:34px; color:var(--gold); letter-spacing:1px; text-shadow:0 3px 0 #000; }
+  .reveal { font-size:17px; line-height:1.5; color:#eef1f3; }
+  .reveal .big-em { font-size:46px; display:block; line-height:1.1; margin-bottom:2px; }
+  .stars { font-size:34px; letter-spacing:4px; color:var(--gold); text-shadow:0 2px 0 #000; line-height:1; }
+  .stats { display:flex; gap:24px; justify-content:center; }
+  .stats b { display:block; font-size:30px; line-height:1.1; color:var(--gold); font-variant-numeric:tabular-nums; }
+  .stats span { font-size:11px; text-transform:uppercase; letter-spacing:1.5px; color:var(--muted); }
+  #winNew { color:var(--green); font-weight:900; letter-spacing:2px; }
+  .row2 { display:flex; gap:8px; width:100%; }
+  .row2 > button { flex:1; }
+  #shareBox { width:100%; height:80px; font:inherit; font-size:13px; border-radius:8px; -webkit-user-select:text; user-select:text; }
+
+  #toast { position:fixed; left:50%; bottom:calc(22px + env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:40; background:rgba(0,0,0,.88);
+    border:1px solid rgba(255,255,255,.12); padding:10px 16px; border-radius:12px; font-size:15px; font-weight:700; width:max-content; max-width:calc(100% - 32px);
+    text-align:center; pointer-events:none; }
+  #toast.bad { border-color:rgba(255,90,80,.6); }
+  #toast.good { border-color:rgba(87,194,106,.6); }
+  @media (prefers-reduced-motion: reduce) { #board.shake, .cell .tk.clash { animation:none; } }
+</style>
+</head>
+<body>
+
+<div id="menu">
+  <div class="col">
+    <h1>POLDER<br><span>MURDER</span></h1>
+    <p class="tag">Someone was murdered on the farm.<br>Who did it?</p>
+    <button id="contBtn" class="big hidden">▶ Continue case<small id="contSub"></small></button>
+    <button id="dailyBtn" class="big">🗓 Case of the day<small id="dailySub"></small></button>
+    <p class="label">Free cases</p>
+    <div class="levels">
+      <button data-level="easy">Easy<small>4 × 4</small><em id="best-easy"></em></button>
+      <button data-level="medium">Medium<small>5 × 5</small><em id="best-medium"></em></button>
+      <button data-level="hard">Hard<small>6 × 6</small><em id="best-hard"></em></button>
+    </div>
+    <p class="how hidden" id="newHint">New here? Start with Easy.</p>
+    <button id="rulesBtn" class="ghostbtn">❓ How to play</button>
+    <p class="how" id="statsLine"></p>
+    <div class="games"><a class="btn other" href="../dash/">🎮 POLDER DASH</a><a class="btn other" href="../jump/">🎮 DITCH JUMPER</a><a class="btn other" href="../stampede/">🎮 STAMPEDE</a></div>
+    <a class="small-link" href="../">More games by DDD Games</a>
+  </div>
+</div>
+
+<div id="play" class="hidden">
+  <div class="bar">
+    <button id="menuBtn" class="icon" aria-label="Menu">☰</button>
+    <div class="case"><b id="caseName"></b><span id="caseSub"></span></div>
+    <div id="timer" aria-label="Time">0:00</div>
+    <button id="helpBtn" class="icon" aria-label="How to play">❓</button>
+    <button id="muteBtn" class="icon" aria-label="Sound on/off">🔊</button>
+  </div>
+  <div id="board" role="grid" aria-label="The farm"></div>
+  <div class="side">
+    <div id="tray" role="toolbar" aria-label="People"></div>
+    <div class="actions">
+      <button id="hintBtn" class="ghostbtn">💡 Hint</button>
+      <button id="clearBtn" class="ghostbtn">↺ Clear</button>
+      <button id="accuseBtn" class="big" disabled>🔎 Who did it?</button>
+    </div>
+    <div id="cluesBox">
+      <p class="rule" id="ruleLine"></p>
+      <ol id="clues"></ol>
+    </div>
+  </div>
+</div>
+
+<div id="rules" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+  <div class="sheet">
+    <h2 id="rulesTitle">How to play</h2>
+    <ol class="rules">
+      <li><b>One person in every row and in every column.</b></li>
+      <li>Nobody can stand on a 🐄 cow, 🌳 tree or 🚜 tractor. You <i>can</i> stand on a 🪑 chair or in the 🌷 tulips.</li>
+      <li>Read the clues. <b>Next to</b> means left, right, above or below. <b>Higher up</b> means in a row closer to the top.</li>
+      <li>The murderer was the <b>only person alone with the victim</b> 😵 in a room.</li>
+    </ol>
+    <p class="how"><b>Tap a person</b>, then a square. Tap them again to pick them up.<br>Tap an empty square to mark it ✕. Tap a clue to cross it off.</p>
+    <button id="rulesOk" class="big">Got it!</button>
+  </div>
+</div>
+
+<div id="accuse" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="accuseTitle">
+  <div class="sheet">
+    <h2 id="accuseTitle">🔎 Who did it?</h2>
+    <p class="how" id="accuseSub"></p>
+    <div class="suspects" id="suspects"></div>
+    <button id="accuseBack" class="ghostbtn">Not sure yet</button>
+  </div>
+</div>
+
+<div id="win" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="winTitle">
+  <div class="sheet">
+    <h2 id="winTitle">CASE CLOSED!</h2>
+    <p class="reveal" id="winReveal"></p>
+    <div class="stars" id="winStars"></div>
+    <div class="stats">
+      <div><b id="winTime">0:00</b><span>time</span></div>
+      <div><b id="winHints">0</b><span>hints</span></div>
+      <div><b id="winMistakes">0</b><span>mistakes</span></div>
+    </div>
+    <p id="winNew" class="hidden">NEW BEST!</p>
+    <p class="how" id="winBest"></p>
+    <button id="nextBtn" class="big">▶ Next case</button>
+    <div class="row2"><button id="shareBtn" class="ghostbtn">📤 Share</button><button id="lookBtn" class="ghostbtn">👀 Look</button><button id="winMenuBtn" class="ghostbtn">Menu</button></div>
+    <textarea id="shareBox" class="hidden" readonly></textarea>
+    <div class="games"><a class="btn other" href="../dash/">🎮 POLDER DASH</a><a class="btn other" href="../jump/">🎮 DITCH JUMPER</a><a class="btn other" href="../stampede/">🎮 STAMPEDE</a></div>
+  </div>
+</div>
+
+<div id="toast" class="hidden" role="status" aria-live="polite"></div>
+
+<script src="engine.js?v=1"></script>
+<script src="game.js?v=1"></script>
+</body>
+</html>
