@@ -3,6 +3,7 @@
 (function () {
   'use strict';
   var E = window.PolderMurderEngine;
+  var L = window.PMLang;       // teksten in de gekozen taal (lang.js)
   var $ = function (id) { return document.getElementById(id); };
   var store = {
     get: function (k, d) { try { var v = localStorage.getItem('poldermurder.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -12,7 +13,6 @@
   var PENALTY = 30000;          // hint of fout: +30 seconden
   var DAILY_LEVEL = 'medium';
   var LETTER = { easy: 'e', medium: 'm', hard: 'h' };
-  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   // ---------- dagen in Nederlandse tijd (zelfde als de andere spellen: nieuwe dag om 00:00 in Amsterdam) ----------
   var nlFmt = null;
@@ -28,13 +28,15 @@
     return new Date(t).toISOString().slice(0, 10);
   }
   function prevDay(s) { var p = s.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]) - 86400000).toISOString().slice(0, 10); }
-  function prettyDay(s) { var p = s.split('-'); return (+p[2]) + ' ' + MONTHS[+p[1] - 1]; }
 
   function fmtTime(ms) {
     var s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
     return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (x < 10 ? '0' : '') + x;
   }
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function nm(p) { return L.person(Z.cast[p]).name; }          // naam in de gekozen taal
+  function Nm(p) { return cap(nm(p)); }                          // ... aan het begin van een zin
+  function stars(k) { return '★★★'.slice(0, k) + '☆☆☆'.slice(0, 3 - k); }
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; }
 
   // ---------- statistiek ----------
@@ -109,7 +111,7 @@
   }
   function dailySpec(date) { return { daily: true, date: date, level: DAILY_LEVEL, seed: E.hash('daily:' + date) }; }
   function saveKey(s) { return s.daily ? 'save.daily' : 'save.free'; }
-  function caseName(s) { return s.daily ? 'Case of ' + prettyDay(s.date) : 'Case #' + s.num; }
+  function caseName(s) { return s.daily ? L.t('caseDay', { d: L.day(s.date) }) : L.t('caseNum', { n: s.num }); }
 
   function now() { return G ? G.t + (runSince ? performance.now() - runSince : 0) : 0; }
   function startClock() { if (G && !G.won && !runSince) runSince = performance.now(); }
@@ -127,7 +129,7 @@
   function begin(s, saved) {
     hideToast();
     var z = E.generate(s.level, s.seed);
-    if (!z) { toast("Couldn't make this case. Try another one.", 'bad'); return; }
+    if (!z) { toast(L.t('tFail'), 'bad'); return; }
     Z = z; spec = s; sel = -1; runSince = 0;
     var N = Z.n * Z.n;
     if (saved && saved.pos && saved.pos.length === Z.n && saved.marks && saved.marks.length === N) G = saved;
@@ -159,24 +161,32 @@
       var sides = [r > 0 ? c - n : -1, k < n - 1 ? c + 1 : -1, r < n - 1 ? c + n : -1, k > 0 ? c - 1 : -1];
       b.style.borderWidth = sides.map(function (d) { return d < 0 ? '0' : Z.rooms[d] !== room ? '2px' : '0.5px'; }).join(' ');
       b.style.borderColor = sides.map(function (d) { return d >= 0 && Z.rooms[d] !== room ? '#04070a' : 'rgba(0,0,0,.3)'; }).join(' ');
-      if (!labelled[room]) { labelled[room] = 1; b.appendChild(el('span', 'rl', Z.roomNames[room])); }
+      if (!labelled[room]) {
+        // het label mag over de volgende vakjes van dezelfde kamer heen lopen (lange namen, bv. Duits)
+        labelled[room] = 1;
+        var run = 1;
+        while (k + run < n && Z.rooms[c + run] === room) run++;
+        var rl = el('span', 'rl', L.room(Z.roomNames[room]).name);
+        if (run > 1) rl.style.right = 'calc(' + (-(run - 1) * 100) + '% + 2px)';
+        b.appendChild(rl);
+      }
       var th = Z.things[c];
       if (th) { b.appendChild(el('span', 'th', E.THINGS[th].icon)); b.classList.add(E.THINGS[th].block ? 'blk' : 'std'); }
       var x = el('span', 'x hidden', '✕'), tk = el('span', 'tk hidden');
       b.appendChild(x); b.appendChild(tk);
       b.addEventListener('click', onCell.bind(null, c));
       board.appendChild(b);
-      cells.push({ b: b, x: x, tk: tk, label: Z.roomNames[room] + ', row ' + (r + 1) + ', column ' + (k + 1) + (th ? ', ' + E.THINGS[th].name : '') });
+      cells.push({ b: b, x: x, tk: tk, label: L.t('cellLabel', { room: L.room(Z.roomNames[room]).name, r: r + 1, c: k + 1 }) + (th ? ', ' + L.thing(th).name : '') });
     }
     // bak met mensen
     var tray = $('tray');
     tray.textContent = '';
     trayBtns = Z.cast.map(function (who, p) {
       var b = el('button', 'pp' + (who.victim ? ' vic' : ''));
-      b.title = cap(who.name) + (who.victim ? ' (the victim)' : '');
+      b.title = Nm(p) + (who.victim ? L.t('theVictim') : '');
       b.setAttribute('aria-label', b.title);
       b.appendChild(el('span', 'em', who.icon));
-      b.appendChild(el('span', 'nm', who.short));
+      b.appendChild(el('span', 'nm', L.person(who).short));
       var lk = el('span', 'lk hidden', '🔒');
       b.appendChild(lk);
       b.addEventListener('click', onTray.bind(null, p));
@@ -184,8 +194,7 @@
       return { b: b, lk: lk };
     });
     // aanwijzingen
-    var vic = Z.cast[0];
-    $('ruleLine').textContent = '😵 ' + vic.name + ' is the victim. Tap a person to see their clues.';
+    $('ruleLine').textContent = L.t('victimLine', { v: nm(0) });
     var list = $('clues');
     list.textContent = '';
     clueEls = Z.clues.map(function (cl, i) {
@@ -193,25 +202,37 @@
       var who = [cl.p];
       if (cl.q !== undefined) who.push(cl.q);
       li.dataset.who = who.join(',');
-      E.clueParts(cl).forEach(function (s, j) {
+      L.clue(cl, Z.roomNames).forEach(function (s, j) {
         if (typeof s === 'string') li.appendChild(document.createTextNode(s));
         else if (s.person !== undefined) {
           var pz = Z.cast[s.person];
-          li.appendChild(el('span', 'who' + (pz.victim ? ' vic' : ''), pz.icon + ' ' + (j === 0 ? cap(pz.name) : pz.name)));
+          li.appendChild(el('span', 'who' + (pz.victim ? ' vic' : ''), pz.icon + ' ' + (j === 0 ? Nm(s.person) : nm(s.person))));
         } else if (s.room !== undefined) {
-          var rm = el('span', 'rm', Z.roomNames[s.room]);
+          var rm = el('span', 'rm', L.room(Z.roomNames[s.room]).name);
           rm.style.background = Z.roomColors[s.room];
           li.appendChild(rm);
-        } else if (s.thing) li.appendChild(el('span', 'thg', E.THINGS[s.thing].icon + ' ' + E.THINGS[s.thing].name));
+        } else if (s.thing) li.appendChild(el('span', 'thg', E.THINGS[s.thing].icon + ' ' + L.thing(s.thing).name));
       });
       li.addEventListener('click', function () { G.done[i] = !G.done[i]; audio.play('mark'); save(); render(); });
       list.appendChild(li);
       return li;
     });
     $('caseName').textContent = caseName(spec);
-    $('caseSub').textContent = E.LEVELS[spec.level].label + ' · ' + Z.n + ' × ' + Z.n + (spec.daily ? ' · same case for everyone' : '');
+    $('caseSub').textContent = L.level(spec.level) + ' · ' + Z.n + ' × ' + Z.n + (spec.daily ? ' · ' + L.t('same') : '');
     $('cluesBox').scrollTop = 0;
     fit();
+  }
+
+  // kamernamen die niet passen: kleiner letter (alleen als het bord zichtbaar is)
+  function fitLabels() {
+    if ($('play').classList.contains('hidden')) return;
+    var ls = document.querySelectorAll('#board .rl');
+    for (var i = 0; i < ls.length; i++) {
+      var e = ls[i];
+      e.style.fontSize = '';
+      var fs = parseFloat(getComputedStyle(e).fontSize), guard = 0;
+      while (e.scrollWidth > e.clientWidth + 0.5 && fs > 6.5 && guard++ < 14) { fs -= 0.5; e.style.fontSize = fs + 'px'; }
+    }
   }
 
   function personAt(c) { for (var p = 0; p < Z.n; p++) if (G.pos[p] === c) return p; return -1; }
@@ -247,10 +268,10 @@
         var pz = Z.cast[who];
         C.tk.textContent = pz.icon;
         C.tk.className = 'tk' + (pz.victim ? ' vic' : '') + (G.locked[who] ? ' lock' : '') + (clash[who] ? ' clash' : '') + (G.won && who === Z.murderer ? ' culprit' : '');
-        C.b.setAttribute('aria-label', C.label + ': ' + pz.name);
+        C.b.setAttribute('aria-label', C.label + ': ' + nm(who));
       } else {
         C.tk.className = 'tk hidden';
-        C.b.setAttribute('aria-label', C.label + (G.marks[c] ? ': marked' : ''));
+        C.b.setAttribute('aria-label', C.label + (G.marks[c] ? ': ' + L.t('marked') : ''));
       }
     }
     for (p = 0; p < n; p++) {
@@ -265,8 +286,8 @@
       li.classList.toggle('hot', sel >= 0 && li.dataset.who.split(',').indexOf(String(sel)) >= 0);
     });
     var acc = $('accuseBtn');
-    if (G.won) { acc.disabled = false; acc.textContent = '🏁 Case closed'; }
-    else { acc.disabled = !allPlaced(); acc.textContent = '🔎 Who did it?'; }
+    if (G.won) { acc.disabled = false; acc.textContent = L.t('closed'); }
+    else { acc.disabled = !allPlaced(); acc.textContent = L.t('accuse'); }
     $('hintBtn').disabled = G.won;
     $('clearBtn').disabled = G.won;
     tick();
@@ -276,7 +297,7 @@
   // ---------- invoer ----------
   function onTray(p) {
     if (!G || G.won) return;
-    if (G.locked[p]) { toast('🔒 ' + cap(Z.cast[p].name) + ' was placed by a hint.'); return; }
+    if (G.locked[p]) { toast(L.t('tLocked', { p: Nm(p) })); return; }
     sel = sel === p ? -1 : p;
     audio.play('tap');
     render();
@@ -294,11 +315,11 @@
   }
   function onCell(c) {
     if (!G || G.won) return;
-    if (Z.blocked[c]) { toast('Nobody can stand on the ' + E.THINGS[Z.things[c]].name + '.', 'bad'); audio.play('bad'); return; }
+    if (Z.blocked[c]) { toast(L.t('tBlocked', { the: L.thing(Z.things[c]).the }), 'bad'); audio.play('bad'); return; }
     var occ = personAt(c), placed = false;
     if (sel >= 0) {
       if (occ === sel) { G.pos[sel] = -1; sel = -1; audio.play('tap'); }
-      else if (occ >= 0 && G.locked[occ]) { toast('🔒 That spot is taken by a hint.'); return; }
+      else if (occ >= 0 && G.locked[occ]) { toast(L.t('tSpot')); return; }
       else {
         if (occ >= 0) G.pos[occ] = -1;        // die gaat terug in de bak
         G.pos[sel] = c; G.marks[c] = 0; sel = -1;
@@ -306,7 +327,7 @@
         placed = true;
       }
     } else if (occ >= 0) {
-      if (G.locked[occ]) { toast('🔒 ' + cap(Z.cast[occ].name) + ' was placed by a hint.'); return; }
+      if (G.locked[occ]) { toast(L.t('tLocked', { p: Nm(occ) })); return; }
       G.pos[occ] = -1; sel = occ;             // oppakken
       audio.play('tap');
       setTimeout(showClues, 0);
@@ -315,7 +336,7 @@
       audio.play('mark');
     }
     save(); render();
-    if (placed && allPlaced() && !clashes().some(Boolean)) toast('Everyone is placed. Who did it? 🔎');
+    if (placed && allPlaced() && !clashes().some(Boolean)) toast(L.t('tAll'));
   }
 
   function penalty(kind) {
@@ -329,20 +350,20 @@
     // eerst iemand die verkeerd staat, anders iemand die nog in de bak zit
     for (p = 0; p < n && pick < 0; p++) if (!G.locked[p] && G.pos[p] >= 0 && G.pos[p] !== Z.sol[p]) pick = p;
     for (p = 0; p < n && pick < 0; p++) if (!G.locked[p] && G.pos[p] < 0) pick = p;
-    if (pick < 0) { toast('Everyone is in the right spot! Who did it? 🔎', 'good'); return; }
+    if (pick < 0) { toast(L.t('tRight'), 'good'); return; }
     var spot = Z.sol[pick], occ = personAt(spot);
     if (occ >= 0) G.pos[occ] = -1;
     G.pos[pick] = spot; G.locked[pick] = true; G.marks[spot] = 0; sel = -1;
     penalty('hint');
     audio.play('hint');
-    toast('💡 ' + cap(Z.cast[pick].name) + ' was here. +30 s');
+    toast(L.t('tHint', { p: Nm(pick) }));
     save(); render();
   }
 
   var clearArmed = 0;
   function clearBoard() {
     if (!G || G.won) return;
-    if (Date.now() - clearArmed > 2500) { clearArmed = Date.now(); toast('Tap ↺ again to clear the board.'); return; }
+    if (Date.now() - clearArmed > 2500) { clearArmed = Date.now(); toast(L.t('tClear')); return; }
     clearArmed = 0;
     for (var p = 0; p < Z.n; p++) if (!G.locked[p]) G.pos[p] = -1;
     for (var c = 0; c < G.marks.length; c++) G.marks[c] = 0;
@@ -356,15 +377,15 @@
     if (!G) return;
     if (G.won) { openOverlay('win'); return; }
     if (!allPlaced()) return;
-    if (clashes().some(Boolean)) { toast('Two people share a row or column.', 'bad'); audio.play('bad'); return; }
-    $('accuseSub').textContent = 'Who was alone with ' + Z.cast[0].name + ' 😵?';
+    if (clashes().some(Boolean)) { toast(L.t('tClash'), 'bad'); audio.play('bad'); return; }
+    $('accuseSub').textContent = L.t('accSub', { v: nm(0) });
     var box = $('suspects');
     box.textContent = '';
     Z.cast.forEach(function (who, p) {
       if (who.victim) return;
       var b = el('button');
       b.appendChild(el('span', 'em', who.icon));
-      b.appendChild(el('span', '', cap(who.name)));
+      b.appendChild(el('span', '', Nm(p)));
       b.addEventListener('click', function () { accuse(p); });
       box.appendChild(b);
     });
@@ -375,10 +396,10 @@
     var wrong = E.wrongCount(Z, G.pos);
     if (wrong > 0) {
       penalty('mistake');
-      toast('Not quite! ' + wrong + (wrong === 1 ? ' person is' : ' people are') + ' in the wrong spot. +30 s', 'bad');
+      toast(L.t('tWrong', { n: wrong }), 'bad');
     } else if (p !== Z.murderer) {
       penalty('mistake');
-      toast('Everyone is in the right spot, but ' + Z.cast[p].name + " wasn't alone with the victim. +30 s", 'bad');
+      toast(L.t('tNotHim', { p: nm(p) }), 'bad');
     } else { win(); return; }
     audio.play('bad');
     var board = $('board');
@@ -391,52 +412,56 @@
     stopClock();
     G.won = true; sel = -1;
     var t = G.t, s = stats(), slips = G.hints + G.mistakes;
-    var stars = slips === 0 ? 3 : slips === 1 ? 2 : 1;
+    var nstars = slips === 0 ? 3 : slips === 1 ? 2 : 1;
     var old = s.best[spec.level], isBest = typeof old !== 'number' || t < old;
     if (isBest) s.best[spec.level] = Math.round(t);
     s.solved++;
     if (spec.daily && !s.daily[spec.date]) {
-      s.daily[spec.date] = { t: Math.round(t), stars: stars };
+      s.daily[spec.date] = { t: Math.round(t), stars: nstars };
       var days = Object.keys(s.daily).sort();
       while (days.length > 400) delete s.daily[days.shift()];
     }
     store.set('stats', s);
     store.del(saveKey(spec));
-    lastWin = { t: t, stars: stars };
+    lastWin = { t: t, stars: nstars, old: old, isBest: isBest };
     hideToast();
     audio.play('win');
     render();
-
-    var m = Z.cast[Z.murderer], v = Z.cast[0], room = Z.roomNames[Z.rooms[Z.sol[0]]];
-    var rv = $('winReveal');
-    rv.textContent = '';
-    rv.appendChild(el('span', 'big-em', m.icon));
-    rv.appendChild(el('b', '', cap(m.name) + ' did it!'));
-    rv.appendChild(el('br'));
-    rv.appendChild(document.createTextNode('Alone with ' + v.name + ' in the ' + room + '.'));
-    $('winStars').textContent = '★★★'.slice(0, stars) + '☆☆☆'.slice(0, 3 - stars);
-    $('winTime').textContent = fmtTime(t);
-    $('winHints').textContent = G.hints;
-    $('winMistakes').textContent = G.mistakes;
-    $('winNew').classList.toggle('hidden', !(isBest && typeof old === 'number'));
-    $('winBest').textContent = typeof old === 'number' && !isBest ? 'Your best ' + E.LEVELS[spec.level].label.toLowerCase() + ' time: ' + fmtTime(old) : '';
-    $('nextBtn').textContent = spec.daily ? '▶ Play a free case' : '▶ Next case';
+    fillWin();
     $('shareBox').classList.add('hidden');
     setTimeout(function () { if (G && G.won && $('play').classList.contains('hidden') === false) openOverlay('win'); }, 700);
   }
 
+  function fillWin() {
+    if (!lastWin || !Z) return;
+    var W = lastWin, m = Z.cast[Z.murderer], R = L.room(Z.roomNames[Z.rooms[Z.sol[0]]]);
+    var rv = $('winReveal');
+    rv.textContent = '';
+    rv.appendChild(el('span', 'big-em', m.icon));
+    rv.appendChild(el('b', '', L.t('didIt', { p: Nm(Z.murderer) })));
+    rv.appendChild(el('br'));
+    rv.appendChild(document.createTextNode(L.t('aloneWith', { v: nm(0), where: R.pre + R.name })));
+    $('winStars').textContent = stars(W.stars);
+    $('winTime').textContent = fmtTime(W.t);
+    $('winHints').textContent = G.hints;
+    $('winMistakes').textContent = G.mistakes;
+    $('winNew').classList.toggle('hidden', !(W.isBest && typeof W.old === 'number'));
+    $('winBest').textContent = typeof W.old === 'number' && !W.isBest ? L.t('yourBest', { level: L.level(spec.level), t: fmtTime(W.old) }) : '';
+    $('nextBtn').textContent = L.t(spec.daily ? 'nextFree' : 'next');
+  }
+
   function shareText() {
     var url = location.origin + location.pathname;
-    var stars = $('winStars').textContent, t = fmtTime(lastWin ? lastWin.t : now());
-    if (spec.daily) return '🔎 Polder Murder · case of ' + prettyDay(spec.date) + '\nSolved in ' + t + ' ' + stars + '\n' + url;
-    return '🔎 Polder Murder · ' + E.LEVELS[spec.level].label + ' case #' + spec.num + '\nI solved it in ' + t + ' ' + stars + '. Can you beat me?\n' +
-      url + '?case=' + LETTER[spec.level] + spec.num;
+    var v = { t: fmtTime(lastWin ? lastWin.t : now()), stars: stars(lastWin ? lastWin.stars : 1), url: url };
+    if (spec.daily) { v.d = L.day(spec.date); return L.t('shareDay', v); }
+    v.n = spec.num; v.level = L.level(spec.level); v.url = url + '?case=' + LETTER[spec.level] + spec.num;
+    return L.t('shareFree', v);
   }
   function share() {
     var text = shareText();
     function box() { var b = $('shareBox'); b.value = text; b.classList.remove('hidden'); b.focus(); b.select(); }
     function copy() {
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { toast('Copied! Paste it to a friend.', 'good'); }, box);
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { toast(L.t('tCopied'), 'good'); }, box);
       else box();
     }
     // delen mag niet overal (sommige pc-browsers): dan kopiëren; zelf geannuleerd: niets doen
@@ -478,19 +503,20 @@
     var free = store.get('save.free', null);
     var canCont = free && free.spec && free.G && !free.G.won;
     $('contBtn').classList.toggle('hidden', !canCont);
-    if (canCont) $('contSub').textContent = E.LEVELS[free.spec.level] ? E.LEVELS[free.spec.level].label + ' · ' + caseName(free.spec) + ' · ' + fmtTime(free.G.t) : '';
+    if (canCont) $('contSub').textContent = E.LEVELS[free.spec.level] ? L.level(free.spec.level) + ' · ' + caseName(free.spec) + ' · ' + fmtTime(free.G.t) : '';
     var d = s.daily[today], dsave = store.get('save.daily', null);
-    var sub = 'Medium · the same case for everyone';
-    if (d) sub = '✓ Solved in ' + fmtTime(d.t) + ' ' + '★★★'.slice(0, d.stars) + '☆☆☆'.slice(0, 3 - d.stars) + ' · new case tomorrow';
-    else if (dsave && dsave.spec && dsave.spec.date === today && dsave.G && !dsave.G.won) sub = 'In progress · ' + fmtTime(dsave.G.t);
+    var sub = L.t('dailySub', { level: L.level(DAILY_LEVEL) });
+    if (d) sub = L.t('dailyDone', { t: fmtTime(d.t), stars: stars(d.stars) });
+    else if (dsave && dsave.spec && dsave.spec.date === today && dsave.G && !dsave.G.won) sub = L.t('dailyBusy', { t: fmtTime(dsave.G.t) });
     $('dailySub').textContent = sub;
     ['easy', 'medium', 'hard'].forEach(function (lv) {
       var b = s.best[lv];
-      $('best-' + lv).textContent = typeof b === 'number' ? 'Best ' + fmtTime(b) : '';
+      $('best-' + lv).textContent = typeof b === 'number' ? L.t('best', { t: fmtTime(b) }) : '';
+      document.querySelector('.levels button[data-level="' + lv + '"] .lv').textContent = L.level(lv);
     });
     $('newHint').classList.toggle('hidden', s.solved > 0);
     var st = streak(s);
-    $('statsLine').textContent = s.solved ? '🔎 Cases solved: ' + s.solved + (st ? ' · 🔥 Daily streak: ' + st : '') : '';
+    $('statsLine').textContent = s.solved ? L.t('statsSolved', { n: s.solved }) + (st ? L.t('statsStreak', { n: st }) : '') : '';
   }
 
   // ---------- schermmaat ----------
@@ -503,6 +529,7 @@
     else size = Math.min(w - 22, h - 356, 500);
     size = Math.max(200, Math.floor(size));
     document.documentElement.style.setProperty('--bs', size + 'px');
+    fitLabels();
   }
   window.addEventListener('resize', fit);
 
@@ -557,6 +584,17 @@
     tick();
     if (++saveTick % 20 === 0) save();
   }, 250);
+
+  // ---------- taal ----------
+  Array.prototype.forEach.call(document.querySelectorAll('[data-lang]'), function (b) {
+    b.addEventListener('click', function () { audio.play('tap'); L.set(b.getAttribute('data-lang')); });
+  });
+  L.onChange(function () {
+    drawMenu();
+    if (Z && G) { build(); render(); fitLabels(); if (G.won) fillWin(); }
+    if (open.accuse) openAccuse();
+  });
+  L.apply();
 
   // ---------- start ----------
   // ?case=h4821: een zaak die een vriend deelde
