@@ -4,6 +4,7 @@
   'use strict';
   var E = window.PolderMurderEngine;
   var L = window.PMLang;       // teksten in de gekozen taal (lang.js)
+  var B = window.PMBoard || null; // top 10 van de dag (board.js)
   var $ = function (id) { return document.getElementById(id); };
   var store = {
     get: function (k, d) { try { var v = localStorage.getItem('poldermurder.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -137,12 +138,25 @@
       G = { pos: [], marks: [], done: [], locked: [], t: 0, hints: 0, mistakes: 0, won: false };
       for (var i = 0; i < Z.n; i++) { G.pos.push(-1); G.locked.push(false); }
       for (i = 0; i < N; i++) G.marks.push(0);
+      if (B) B.played();
     }
     if (!G.done || G.done.length !== Z.clues.length) G.done = Z.clues.map(function () { return false; });
     build();
     showPlay();
     save();
+    needToken();
     if (!stats().rules) openOverlay('rules');
+  }
+
+  // dagzaak: token van de server bij de start (voor de top 10). Komt het pas als je al naar het menu ging, dan bij de bewaarde zaak.
+  function needToken() {
+    if (!B || !spec || !spec.daily || !G || G.won || G.lbTok) return;
+    var g = G, date = spec.date;
+    B.caseStart(function (tok) {
+      if (G === g) { if (!G.won && !G.lbTok) { G.lbTok = tok; save(); } return; }
+      var ds = store.get('save.daily', null);
+      if (ds && ds.spec && ds.spec.date === date && ds.G && !ds.G.won && !ds.G.lbTok) { ds.G.lbTok = tok; store.set('save.daily', ds); }
+    });
   }
 
   // ---------- bord opbouwen ----------
@@ -414,6 +428,7 @@
     var t = G.t, s = stats(), slips = G.hints + G.mistakes;
     var nstars = slips === 0 ? 3 : slips === 1 ? 2 : 1;
     var old = s.best[spec.level], isBest = typeof old !== 'number' || t < old;
+    var firstDaily = spec.daily && !s.daily[spec.date];   // alleen de eerste oplossing van de dag gaat naar de top 10
     if (isBest) s.best[spec.level] = Math.round(t);
     s.solved++;
     if (spec.daily && !s.daily[spec.date]) {
@@ -423,6 +438,7 @@
     }
     store.set('stats', s);
     store.del(saveKey(spec));
+    if (B && spec.daily) B.solved(firstDaily ? { day: spec.date, secs: Math.floor(t / 1000), hints: G.hints, mistakes: G.mistakes, tok: G.lbTok || null } : null);
     lastWin = { t: t, stars: nstars, old: old, isBest: isBest };
     hideToast();
     audio.play('win');
@@ -448,6 +464,7 @@
     $('winNew').classList.toggle('hidden', !(W.isBest && typeof W.old === 'number'));
     $('winBest').textContent = typeof W.old === 'number' && !W.isBest ? L.t('yourBest', { level: L.level(spec.level), t: fmtTime(W.old) }) : '';
     $('nextBtn').textContent = L.t(spec.daily ? 'nextFree' : 'next');
+    if (B) B.drawWin(spec.daily);
   }
 
   function shareText() {
@@ -517,6 +534,7 @@
     $('newHint').classList.toggle('hidden', s.solved > 0);
     var st = streak(s);
     $('statsLine').textContent = s.solved ? L.t('statsSolved', { n: s.solved }) + (st ? L.t('statsStreak', { n: st }) : '') : '';
+    if (B) B.drawMenu();
   }
 
   // ---------- schermmaat ----------
@@ -582,7 +600,7 @@
   setInterval(function () {
     if (!runSince) return;
     tick();
-    if (++saveTick % 20 === 0) save();
+    if (++saveTick % 20 === 0) { save(); needToken(); }
   }, 250);
 
   // ---------- taal ----------

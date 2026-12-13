@@ -39,6 +39,27 @@
       didIt: '{p} did it!', aloneWith: 'Alone with {v} {where}.', yourBest: 'Your best time ({level}): {t}',
       shareDay: '🔎 Polder Murder · case of {d}\nSolved in {t} {stars}\n{url}',
       shareFree: '🔎 Polder Murder · case #{n} ({level})\nI solved it in {t} {stars}. Can you beat me?\n{url}',
+      // top 10 van de dag (board.js)
+      lbBtn: '🏆 Top 10 today', lbBtnMe: '🏆 Top 10 today · you: #{r}', lbTitle: '🏆 Top 10 today',
+      lbPlayers: function (v) { return v.n === 1 ? '1 player today' : v.n + ' players today'; },
+      lbLoading: 'Loading…', lbError: "Couldn't load the top 10.", lbEmpty: "Nobody solved today's case yet. Be the first!",
+      lbRule: 'Fastest time wins. Every hint and every mistake adds 30 s. Only your first solve of the day counts.',
+      lbResets: 'New case in {t}', lbHm: '{h} h {m} min', lbM: '{m} min', lbOwner: 'Maker of Polder Murder',
+      lbYou: 'You: ', lbCode: ' · name code ', lbShow: 'show', lbHide: 'hide',
+      lbCodeHint: 'Same name and code as in Polder Dash, Ditch Jumper and Stampede. Keep the code secret, like a password.',
+      lbNoName: 'Got a name from Polder Dash or another phone? Use it here with your name code.',
+      lbChange: 'Change name · use a name code', lbHaveCode: 'I have a name code',
+      lbNamePh: 'Your name', lbCodePh: 'Name code', lbSave: 'Save', lbPost: 'Put me on the list', lbBack: 'Back',
+      lbPick: 'Pick a name to put your time on the list.',
+      lbSending: 'Sending your time…', lbWinRank: '🏆 #{r} of {n} today',
+      lbWinOld: 'You were already on the list. Only your first solve counts: #{r} of {n}.',
+      lbJoin: '🏆 Put your time on the top 10', lbView: '🏆 Top 10', lbFirstOnly: 'Only your first solve of the day counts for the top 10.',
+      lbOffline: 'No connection. Your time is sent later.', lbCant: "This time can't go on the top 10.",
+      lbLate: "This time can't go on the top 10: there was no connection when you started.",
+      lbTaken: "This name is taken. Is it yours? Enter your name code. You find it under 🏆 in Polder Dash, Ditch Jumper or Stampede. Not yours? Pick another name.",
+      lbWrongCode: "That code doesn't match this name.", lbBadName: 'Pick another name: 3–12 letters or numbers, nothing rude.',
+      lbBadCode: 'A name code has 8 letters and numbers, like ABCD-2345.', lbSlow: 'Too many tries. Try again later.',
+      lbErr: 'Something went wrong. Try again later.', lbWelcome: 'Welcome back, {n}!', lbNamed: 'Your name is now {n}.',
     },
     nl: {
       title: 'Polder Murder: wie was het op de boerderij?',
@@ -71,6 +92,26 @@
       didIt: '{p} heeft het gedaan!', aloneWith: 'Alleen met {v} {where}.', yourBest: 'Jouw record ({level}): {t}',
       shareDay: '🔎 Polder Murder · zaak van {d}\nOpgelost in {t} {stars}\n{url}',
       shareFree: '🔎 Polder Murder · zaak #{n} ({level})\nIk loste hem op in {t} {stars}. Kun jij het sneller?\n{url}',
+      lbBtn: '🏆 Top 10 van vandaag', lbBtnMe: '🏆 Top 10 van vandaag · jij: #{r}', lbTitle: '🏆 Top 10 van vandaag',
+      lbPlayers: function (v) { return v.n === 1 ? '1 speler vandaag' : v.n + ' spelers vandaag'; },
+      lbLoading: 'Laden…', lbError: 'De top 10 laden lukt niet.', lbEmpty: 'Nog niemand heeft de zaak van vandaag opgelost. Wees de eerste!',
+      lbRule: 'De snelste tijd wint. Elke hint en elke fout telt 30 s erbij. Alleen je eerste oplossing van de dag telt.',
+      lbResets: 'Nieuwe zaak over {t}', lbHm: '{h} u {m} min', lbM: '{m} min', lbOwner: 'Maker van Polder Murder',
+      lbYou: 'Jij: ', lbCode: ' · naamcode ', lbShow: 'toon', lbHide: 'verberg',
+      lbCodeHint: 'Zelfde naam en code als in Polder Dash, Ditch Jumper en Stampede. Houd de code geheim, net als een wachtwoord.',
+      lbNoName: 'Heb je al een naam uit Polder Dash of op een andere telefoon? Gebruik die hier met je naamcode.',
+      lbChange: 'Andere naam · naamcode gebruiken', lbHaveCode: 'Ik heb een naamcode',
+      lbNamePh: 'Je naam', lbCodePh: 'Naamcode', lbSave: 'Opslaan', lbPost: 'Zet me in de lijst', lbBack: 'Terug',
+      lbPick: 'Kies een naam om je tijd in de lijst te zetten.',
+      lbSending: 'Je tijd wordt verstuurd…', lbWinRank: '🏆 #{r} van {n} vandaag',
+      lbWinOld: 'Je stond al in de lijst. Alleen je eerste oplossing telt: #{r} van {n}.',
+      lbJoin: '🏆 Zet je tijd in de top 10', lbView: '🏆 Top 10', lbFirstOnly: 'Alleen je eerste oplossing van de dag telt voor de top 10.',
+      lbOffline: 'Geen verbinding. Je tijd wordt later verstuurd.', lbCant: 'Deze tijd kan niet in de top 10.',
+      lbLate: 'Deze tijd kan niet in de top 10: er was geen verbinding toen je begon.',
+      lbTaken: 'Deze naam is al bezet. Is hij van jou? Vul je naamcode in. Die staat onder 🏆 in Polder Dash, Ditch Jumper of Stampede. Niet van jou? Kies een andere naam.',
+      lbWrongCode: 'Die code hoort niet bij deze naam.', lbBadName: 'Kies een andere naam: 3–12 letters of cijfers, niets grofs.',
+      lbBadCode: 'Een naamcode heeft 8 letters en cijfers, zoals ABCD-2345.', lbSlow: 'Te veel pogingen. Probeer het later nog eens.',
+      lbErr: 'Er ging iets mis. Probeer het later nog eens.', lbWelcome: 'Welkom terug, {n}!', lbNamed: 'Je naam is nu {n}.',
     },
     de: {
       title: 'Polder Murder: Wer war es auf dem Bauernhof?',
@@ -103,6 +144,26 @@
       didIt: '{p} war es!', aloneWith: 'Allein mit {v} {where}.', yourBest: 'Dein Rekord ({level}): {t}',
       shareDay: '🔎 Polder Murder · Fall vom {d}\nGelöst in {t} {stars}\n{url}',
       shareFree: '🔎 Polder Murder · Fall #{n} ({level})\nIch habe ihn in {t} gelöst {stars}. Schaffst du es schneller?\n{url}',
+      lbBtn: '🏆 Top 10 von heute', lbBtnMe: '🏆 Top 10 von heute · du: #{r}', lbTitle: '🏆 Top 10 von heute',
+      lbPlayers: function (v) { return v.n === 1 ? '1 Spieler heute' : v.n + ' Spieler heute'; },
+      lbLoading: 'Lädt…', lbError: 'Die Top 10 konnte nicht geladen werden.', lbEmpty: 'Noch hat niemand den Fall von heute gelöst. Sei der Erste!',
+      lbRule: 'Die schnellste Zeit gewinnt. Jeder Tipp und jeder Fehler zählt 30 s dazu. Nur deine erste Lösung des Tages zählt.',
+      lbResets: 'Neuer Fall in {t}', lbHm: '{h} Std. {m} Min.', lbM: '{m} Min.', lbOwner: 'Macher von Polder Murder',
+      lbYou: 'Du: ', lbCode: ' · Namenscode ', lbShow: 'zeigen', lbHide: 'verbergen',
+      lbCodeHint: 'Gleicher Name und Code wie in Polder Dash, Ditch Jumper und Stampede. Halte den Code geheim, wie ein Passwort.',
+      lbNoName: 'Hast du schon einen Namen aus Polder Dash oder auf einem anderen Handy? Nutze ihn hier mit deinem Namenscode.',
+      lbChange: 'Anderer Name · Namenscode nutzen', lbHaveCode: 'Ich habe einen Namenscode',
+      lbNamePh: 'Dein Name', lbCodePh: 'Namenscode', lbSave: 'Speichern', lbPost: 'Eintragen', lbBack: 'Zurück',
+      lbPick: 'Wähle einen Namen, um deine Zeit einzutragen.',
+      lbSending: 'Deine Zeit wird gesendet…', lbWinRank: '🏆 Platz {r} von {n} heute',
+      lbWinOld: 'Du stehst schon in der Liste. Nur deine erste Lösung zählt: Platz {r} von {n}.',
+      lbJoin: '🏆 Trag deine Zeit in die Top 10 ein', lbView: '🏆 Top 10', lbFirstOnly: 'Nur deine erste Lösung des Tages zählt für die Top 10.',
+      lbOffline: 'Keine Verbindung. Deine Zeit wird später gesendet.', lbCant: 'Diese Zeit kann nicht in die Top 10.',
+      lbLate: 'Diese Zeit kann nicht in die Top 10: Beim Start gab es keine Verbindung.',
+      lbTaken: 'Dieser Name ist vergeben. Ist es deiner? Gib deinen Namenscode ein. Du findest ihn unter 🏆 in Polder Dash, Ditch Jumper oder Stampede. Nicht deiner? Wähle einen anderen Namen.',
+      lbWrongCode: 'Dieser Code passt nicht zu diesem Namen.', lbBadName: 'Wähle einen anderen Namen: 3–12 Buchstaben oder Zahlen, nichts Unhöfliches.',
+      lbBadCode: 'Ein Namenscode hat 8 Buchstaben und Zahlen, z. B. ABCD-2345.', lbSlow: 'Zu viele Versuche. Versuch es später noch mal.',
+      lbErr: 'Etwas ist schiefgelaufen. Versuch es später noch mal.', lbWelcome: 'Willkommen zurück, {n}!', lbNamed: 'Dein Name ist jetzt {n}.',
     },
   };
 
@@ -261,7 +322,7 @@
     return out;
   }
 
-  // vaste teksten in de pagina: data-t (tekst), data-th (eigen opmaak uit deze lijst), data-ta (aria-label)
+  // vaste teksten in de pagina: data-t (tekst), data-th (eigen opmaak uit deze lijst), data-ta (aria-label), data-tp (placeholder)
   function apply() {
     document.documentElement.lang = code;
     document.title = t('title');
@@ -271,6 +332,8 @@
     for (i = 0; i < els.length; i++) els[i].innerHTML = t(els[i].getAttribute('data-th'));
     els = document.querySelectorAll('[data-ta]');
     for (i = 0; i < els.length; i++) els[i].setAttribute('aria-label', t(els[i].getAttribute('data-ta')));
+    els = document.querySelectorAll('[data-tp]');
+    for (i = 0; i < els.length; i++) els[i].setAttribute('placeholder', t(els[i].getAttribute('data-tp')));
     els = document.querySelectorAll('[data-lang]');
     for (i = 0; i < els.length; i++) {
       var on = els[i].getAttribute('data-lang') === code;

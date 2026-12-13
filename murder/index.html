@@ -162,6 +162,32 @@
   .row2 > button { flex:1; }
   #shareBox { width:100%; height:80px; font:inherit; font-size:13px; border-radius:8px; -webkit-user-select:text; user-select:text; }
 
+  /* top 10 van de dag */
+  #topBtn { width:100%; max-width:330px; }
+  #winLb { width:100%; display:flex; flex-direction:column; align-items:center; gap:8px; }
+  #winLb .big { font-size:17px; padding:12px 16px; }
+  #winLbMsg.rank { color:var(--gold); font-weight:900; font-size:19px; letter-spacing:.5px; }
+  .lblist { list-style:none; margin:0; padding:0; width:100%; display:flex; flex-direction:column; gap:3px; }
+  .lblist li { display:grid; grid-template-columns:26px minmax(0, 1fr) auto 38px 38px; gap:6px; align-items:center; padding:6px 8px; border-radius:9px;
+    background:rgba(255,255,255,.04); font-size:15px; text-align:left; }
+  .lblist li.me { background:rgba(242,193,78,.18); box-shadow:inset 0 0 0 1px rgba(242,193,78,.5); }
+  .lblist li.gap { display:block; background:none; text-align:center; color:var(--muted); padding:0; line-height:1; }
+  .lblist .rk { font-weight:900; color:var(--gold); text-align:right; font-variant-numeric:tabular-nums; }
+  .lblist .nm { font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .lblist .tm { font-weight:900; font-variant-numeric:tabular-nums; }
+  .lblist .hn, .lblist .mi { font-size:13px; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .lblist .zero { opacity:.4; }
+  .lbme { width:100%; display:flex; flex-direction:column; align-items:center; gap:8px; border-top:1px solid rgba(255,255,255,.08); padding-top:10px; }
+  .lbform { display:flex; flex-direction:column; align-items:center; gap:8px; width:100%; }
+  .lbform input { font:inherit; font-size:17px; padding:11px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.25); background:#0b1117; color:#fff;
+    width:100%; text-align:center; -webkit-user-select:text; user-select:text; }
+  .lbform input:focus { outline:2px solid var(--gold); outline-offset:1px; }
+  .linkbtn { background:none; border:0; padding:2px 4px; color:#8fc3ff; font-size:13px; font-weight:700; text-decoration:underline; box-shadow:none; }
+  #lbMe .code { font-variant-numeric:tabular-nums; letter-spacing:1px; }
+  #lbMsg.good { color:var(--green); font-weight:700; }
+  #lbMsg.bad { color:#ff8a80; font-weight:700; }
+  #lbMsg:empty, #lbMeHint:empty, #lbReset:empty, #lbSub:empty { display:none; }
+
   #toast { position:fixed; left:50%; bottom:calc(22px + env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:40; background:rgba(0,0,0,.88);
     border:1px solid rgba(255,255,255,.12); padding:10px 16px; border-radius:12px; font-size:15px; font-weight:700; width:max-content; max-width:calc(100% - 32px);
     text-align:center; pointer-events:none; }
@@ -179,6 +205,7 @@
     <p class="tag" data-th="tag">Someone was murdered on the farm.<br>Who did it?</p>
     <button id="contBtn" class="big hidden"><span data-t="cont">▶ Continue case</span><small id="contSub"></small></button>
     <button id="dailyBtn" class="big"><span data-t="daily">🗓 Case of the day</span><small id="dailySub"></small></button>
+    <button id="topBtn" class="ghostbtn hidden">🏆 Top 10 today</button>
     <p class="label" data-t="free">Free cases</p>
     <div class="levels">
       <button data-level="easy"><span class="lv">Easy</span><small>4 × 4</small><em id="best-easy"></em></button>
@@ -252,6 +279,7 @@
     </div>
     <p id="winNew" class="hidden" data-t="newBest">NEW BEST!</p>
     <p class="how" id="winBest"></p>
+    <div id="winLb" class="hidden"><p id="winLbMsg" class="how"></p><button id="winLbBtn" class="ghostbtn"></button></div>
     <button id="nextBtn" class="big">▶ Next case</button>
     <div class="row2"><button id="shareBtn" class="ghostbtn" data-t="share">📤 Share</button><button id="lookBtn" class="ghostbtn" data-t="look">👀 Look</button><button id="winMenuBtn" class="ghostbtn" data-t="menu">Menu</button></div>
     <textarea id="shareBox" class="hidden" readonly></textarea>
@@ -259,10 +287,35 @@
   </div>
 </div>
 
+<div id="lb" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="lbTitle">
+  <div class="sheet">
+    <h2 id="lbTitle" data-t="lbTitle">🏆 Top 10 today</h2>
+    <p class="how" id="lbSub"></p>
+    <ol id="lbList" class="lblist"></ol>
+    <p class="how hidden" id="lbInfo"></p>
+    <p class="how" id="lbRule" data-t="lbRule"></p>
+    <div class="lbme">
+      <p class="how" id="lbMe"></p>
+      <div id="lbForm" class="lbform hidden">
+        <input id="lbName" maxlength="12" autocomplete="nickname" autocapitalize="off" spellcheck="false" data-tp="lbNamePh" placeholder="Your name">
+        <input id="lbCode" class="hidden" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" data-tp="lbCodePh" placeholder="Name code">
+        <button id="lbPost" class="big">Save</button>
+        <button id="lbHaveCode" class="linkbtn" type="button" data-t="lbHaveCode">I have a name code</button>
+      </div>
+      <button id="lbChange" class="linkbtn hidden" type="button" data-t="lbChange">Change name · use a name code</button>
+      <p class="how" id="lbMsg"></p>
+      <p class="how" id="lbMeHint"></p>
+    </div>
+    <p class="how" id="lbReset"></p>
+    <button id="lbBack" class="ghostbtn" data-t="lbBack">Back</button>
+  </div>
+</div>
+
 <div id="toast" class="hidden" role="status" aria-live="polite"></div>
 
 <script src="engine.js?v=1"></script>
-<script src="lang.js?v=1"></script>
-<script src="game.js?v=2"></script>
+<script src="lang.js?v=2"></script>
+<script src="board.js?v=1"></script>
+<script src="game.js?v=3"></script>
 </body>
 </html>
