@@ -435,12 +435,13 @@
   function share() {
     var text = shareText();
     function box() { var b = $('shareBox'); b.value = text; b.classList.remove('hidden'); b.focus(); b.select(); }
-    if (navigator.share) { navigator.share({ text: text }).catch(function () { /* geannuleerd */ }); return; }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { toast('Copied! Paste it to a friend.', 'good'); }, box);
-      return;
+    function copy() {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { toast('Copied! Paste it to a friend.', 'good'); }, box);
+      else box();
     }
-    box();
+    // delen mag niet overal (sommige pc-browsers): dan kopiëren; zelf geannuleerd: niets doen
+    if (navigator.share) { navigator.share({ text: text }).catch(function (e) { if (!e || e.name !== 'AbortError') copy(); }); return; }
+    copy();
   }
 
   // ---------- vensters en schermen ----------
