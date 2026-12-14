@@ -10,6 +10,10 @@
   // lokaal testen met een eigen server: localStorage 'ddd.devapi' (alleen op 127.0.0.1 / localhost)
   try { if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && localStorage.getItem('ddd.devapi')) API = localStorage.getItem('ddd.devapi'); } catch (e) { /* */ }
   var GAME = 'murder';
+  // vanaf deze dag: oplopende straftijd (hint k = k x 30 s, fout k = k x 15 s), daarvoor 30 s per hint en fout.
+  // RULE gaat mee met elke inzending: zonder rekent de server een oud spel (tabblad van voor de wissel) om.
+  var STEP_FROM = '2026-12-15', RULE = 2;
+  try { if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && localStorage.getItem('pm.stepfrom')) STEP_FROM = localStorage.getItem('pm.stepfrom'); } catch (e) { /* */ }
   var L = window.PMLang;
   var $ = function (id) { return document.getElementById(id); };
   function mk(prefix) {
@@ -133,7 +137,7 @@
     setBusy(true);
     whenLive().then(function (ok) {
       if (!ok) { done(); if (live !== false && p) { winState = { k: 'offline' }; drawWin(); formMsg(L.t('lbOffline'), 'bad'); } return null; }
-      var body = p ? { name: name, key: key, day: p.day, token: p.tok, secs: p.secs, hints: p.hints, mistakes: p.mistakes } : { game: GAME, name: name, key: key };
+      var body = p ? { name: name, key: key, day: p.day, token: p.tok, secs: p.secs, hints: p.hints, mistakes: p.mistakes, rule: RULE } : { game: GAME, name: name, key: key };
       return req(p ? '/murder' : '/claim', body).then(function (j) { done(); handle(j, p, key, code); }, function () {
         done();
         if (p) { winState = { k: 'offline' }; drawWin(); }
@@ -251,6 +255,7 @@
     else if (d && !d.rows.length) info.textContent = L.t('lbEmpty');
     else info.textContent = '';
     info.classList.toggle('hidden', !info.textContent);
+    $('lbRule').textContent = L.t(d && d.day < STEP_FROM ? 'lbRuleOld' : 'lbRule');
     $('lbSub').textContent = d ? L.t('caseDay', { d: L.day(d.day) }) + (d.total ? ' · ' + L.t('lbPlayers', { n: d.total }) : '') : '';
     if (d) {
       var mineShown = false;
@@ -379,6 +384,7 @@
     },
     drawWin: function (daily) { winDaily = !!daily; drawWin(); },
     drawMenu: drawMenu,
+    STEP_FROM: STEP_FROM,
   };
   window.PMBoard = api;
 

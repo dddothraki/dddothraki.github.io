@@ -11,10 +11,11 @@
     set: function (k, v) { try { localStorage.setItem('poldermurder.' + k, JSON.stringify(v)); } catch (e) { /* privé-venster */ } },
     del: function (k) { try { localStorage.removeItem('poldermurder.' + k); } catch (e) { /* */ } },
   };
-  // straftijd: hint nummer k kost k × 30 s, fout nummer k kost k × 15 s (denken loont, een gokje mag)
-  // dagzaken van vóór STEP_FROM: elke hint en fout 30 s, zo rekende de server die dagen ook
-  var HINT_STEP = 30000, MISS_STEP = 15000, OLD_PENALTY = 30000, STEP_FROM = '2026-12-15';
-  if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) { try { STEP_FROM = localStorage.getItem('pm.stepfrom') || STEP_FROM; } catch (e) {} }
+  // straftijd: hint nummer k kost k × 30 s, fout nummer k kost k × 15 s (denken loont, een gokje mag).
+  // Geldt vanaf STEP_FROM (datum staat in board.js): voor dagzaken de datum van de zaak (zo rekent de server ook),
+  // voor vrije zaken de dag van vandaag. Daarvoor: elke hint en fout 30 s.
+  var HINT_STEP = 30000, MISS_STEP = 15000, OLD_PENALTY = 30000;
+  var STEP_FROM = (window.PMBoard && window.PMBoard.STEP_FROM) || '2026-12-15';
   var DAILY_LEVEL = 'medium';
   var LETTER = { easy: 'e', medium: 'm', hard: 'h' };
 
@@ -364,7 +365,7 @@
 
   // wat de volgende hint of fout kost (ms)
   function cost(kind) {
-    if (spec.daily && spec.date < STEP_FROM) return OLD_PENALTY;
+    if ((spec.daily ? spec.date : nlDay(Date.now())) < STEP_FROM) return OLD_PENALTY;
     return kind === 'hint' ? HINT_STEP * (G.hints + 1) : MISS_STEP * (G.mistakes + 1);
   }
   function penalty(kind) {
@@ -502,7 +503,13 @@
 
   // ---------- vensters en schermen ----------
   var open = {};
+  // spelregels, met de regel over hints en fouten pas vanaf de dag van de wissel
+  function drawRules() {
+    var ol = document.querySelector('#rules ol');
+    if (ol) ol.innerHTML = L.t('rules') + (nlDay(Date.now()) >= STEP_FROM ? L.t('rulesHint') : '');
+  }
   function openOverlay(id) {
+    if (id === 'rules') drawRules();
     $(id).classList.remove('hidden'); open[id] = true;
     stopClock();
     var f = $(id).querySelector('.big, button');
@@ -622,11 +629,13 @@
     b.addEventListener('click', function () { audio.play('tap'); L.set(b.getAttribute('data-lang')); });
   });
   L.onChange(function () {
+    drawRules();
     drawMenu();
     if (Z && G) { build(); render(); fitLabels(); if (G.won) fillWin(); }
     if (open.accuse) openAccuse();
   });
   L.apply();
+  drawRules();
 
   // ---------- start ----------
   // ?case=h4821: een zaak die een vriend deelde
