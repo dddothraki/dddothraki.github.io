@@ -11,7 +11,10 @@
     set: function (k, v) { try { localStorage.setItem('poldermurder.' + k, JSON.stringify(v)); } catch (e) { /* privé-venster */ } },
     del: function (k) { try { localStorage.removeItem('poldermurder.' + k); } catch (e) { /* */ } },
   };
-  var PENALTY = 30000;          // hint of fout: +30 seconden
+  // straftijd: hint nummer k kost k × 30 s, fout nummer k kost k × 15 s (denken loont, een gokje mag)
+  // dagzaken van vóór STEP_FROM: elke hint en fout 30 s, zo rekende de server die dagen ook
+  var HINT_STEP = 30000, MISS_STEP = 15000, OLD_PENALTY = 30000, STEP_FROM = '2026-12-15';
+  if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) { try { STEP_FROM = localStorage.getItem('pm.stepfrom') || STEP_FROM; } catch (e) {} }
   var DAILY_LEVEL = 'medium';
   var LETTER = { easy: 'e', medium: 'm', hard: 'h' };
 
@@ -306,6 +309,9 @@
     if (G.won) { acc.disabled = false; acc.textContent = L.t('closed'); }
     else { acc.disabled = !allPlaced(); acc.textContent = L.t('accuse'); }
     $('hintBtn').disabled = G.won;
+    var hb = $('hintBtn');             // prijs van de volgende hint klein eronder (zo blijft de knop smal)
+    hb.textContent = L.t('hint');
+    if (!G.won) hb.appendChild(el('small', '', '+' + cost('hint') / 1000 + ' s'));
     $('clearBtn').disabled = G.won;
     tick();
   }
@@ -356,9 +362,16 @@
     if (placed && allPlaced() && !clashes().some(Boolean)) toast(L.t('tAll'));
   }
 
+  // wat de volgende hint of fout kost (ms)
+  function cost(kind) {
+    if (spec.daily && spec.date < STEP_FROM) return OLD_PENALTY;
+    return kind === 'hint' ? HINT_STEP * (G.hints + 1) : MISS_STEP * (G.mistakes + 1);
+  }
   function penalty(kind) {
-    G.t += PENALTY;
+    var ms = cost(kind);
+    G.t += ms;
     if (kind === 'hint') G.hints++; else G.mistakes++;
+    return ms / 1000;
   }
 
   function hint() {
@@ -371,9 +384,9 @@
     var spot = Z.sol[pick], occ = personAt(spot);
     if (occ >= 0) G.pos[occ] = -1;
     G.pos[pick] = spot; G.locked[pick] = true; G.marks[spot] = 0; sel = -1;
-    penalty('hint');
+    var s = penalty('hint');
     audio.play('hint');
-    toast(L.t('tHint', { p: Nm(pick) }));
+    toast(L.t('tHint', { p: Nm(pick), s: s }));
     save(); render();
   }
 
@@ -412,11 +425,9 @@
     closeOverlay('accuse');
     var wrong = E.wrongCount(Z, G.pos);
     if (wrong > 0) {
-      penalty('mistake');
-      toast(L.t('tWrong', { n: wrong }), 'bad');
+      toast(L.t('tWrong', { n: wrong, s: penalty('mistake') }), 'bad');
     } else if (p !== Z.murderer) {
-      penalty('mistake');
-      toast(L.t('tNotHim', { p: nm(p) }), 'bad');
+      toast(L.t('tNotHim', { p: nm(p), s: penalty('mistake') }), 'bad');
     } else { win(); return; }
     audio.play('bad');
     var board = $('board');

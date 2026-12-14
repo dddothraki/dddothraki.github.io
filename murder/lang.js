@@ -19,7 +19,8 @@
       rules: '<li><b>One person in every row and in every column.</b></li>' +
         '<li>Nobody can stand on a 🐄 cow, 🌳 tree or 🚜 tractor. You <i>can</i> stand on a 🪑 chair or in the 🌷 tulips.</li>' +
         '<li>Read the clues. <b>Next to</b> means left, right, above or below. <b>Higher up</b> means in a row closer to the top.</li>' +
-        '<li>The murderer was the <b>only person alone with the victim</b> 😵 in a room.</li>',
+        '<li>The murderer was the <b>only person alone with the victim</b> 😵 in a room.</li>' +
+        '<li>Stuck? A 💡 <b>hint</b> places one person for you: +30 s, the next +60 s, then +90 s… A wrong guess costs less: +15 s, then +30 s, +45 s…</li>',
       how: '<b>Tap a person</b>, then a square. Tap them again to pick them up.<br>Tap an empty square to mark it ✕. Tap a clue to cross it off.',
       gotIt: 'Got it!',
       accTitle: '🔎 Who did it?', accSub: 'Who was alone with {v} 😵?', notSure: 'Not sure yet',
@@ -32,9 +33,9 @@
       cellLabel: '{room}, row {r}, column {c}', marked: 'marked',
       tLocked: '🔒 {p} was placed by a hint.', tBlocked: 'Nobody can stand on {the}.', tSpot: '🔒 That spot is taken by a hint.',
       tAll: 'Everyone is placed. Who did it? 🔎', tRight: 'Everyone is in the right spot! Who did it? 🔎',
-      tHint: '💡 {p} was here. +30 s', tClear: 'Tap ↺ again to clear the board.', tClash: 'Two people share a row or column.',
-      tWrong: function (v) { return 'Not quite! ' + v.n + (v.n === 1 ? ' person is' : ' people are') + ' in the wrong spot. +30 s'; },
-      tNotHim: "Everyone is in the right spot, but {p} wasn't alone with the victim. +30 s",
+      tHint: '💡 {p} was here. +{s} s', tClear: 'Tap ↺ again to clear the board.', tClash: 'Two people share a row or column.',
+      tWrong: function (v) { return 'Not quite! ' + v.n + (v.n === 1 ? ' person is' : ' people are') + ' in the wrong spot. +' + v.s + ' s'; },
+      tNotHim: "Everyone is in the right spot, but {p} wasn't alone with the victim. +{s} s",
       tFail: "Couldn't make this case. Try another one.", tCopied: 'Copied! Paste it to a friend.',
       didIt: '{p} did it!', aloneWith: 'Alone with {v} {where}.', yourBest: 'Your best time ({level}): {t}',
       shareDay: '🔎 Polder Murder · case of {d}\nSolved in {t} {stars}\n{url}',
@@ -43,7 +44,7 @@
       lbBtn: '🏆 Top 10 today', lbBtnMe: '🏆 Top 10 today · you: #{r}', lbTitle: '🏆 Top 10 today',
       lbPlayers: function (v) { return v.n === 1 ? '1 player today' : v.n + ' players today'; },
       lbLoading: 'Loading…', lbError: "Couldn't load the top 10.", lbEmpty: "Nobody solved today's case yet. Be the first!",
-      lbRule: 'Fastest time wins. Every hint and every mistake adds 30 s. Only your first solve of the day counts.',
+      lbRule: 'Fastest time wins. Hints add 30 s, 60 s, 90 s…, wrong guesses 15 s, 30 s, 45 s… Only your first solve of the day counts.',
       lbResets: 'New case in {t}', lbHm: '{h} h {m} min', lbM: '{m} min', lbOwner: 'Maker of Polder Murder',
       lbYou: 'You: ', lbCode: ' · name code ', lbShow: 'show', lbHide: 'hide',
       lbCodeHint: 'Same name and code as in Polder Dash, Ditch Jumper and Stampede. Keep the code secret, like a password.',
@@ -72,7 +73,8 @@
       rules: '<li><b>In elke rij en in elke kolom staat precies één persoon.</b></li>' +
         '<li>Niemand kan op een 🐄 koe, 🌳 boom of 🚜 tractor staan. Op een 🪑 stoel of in de 🌷 tulpen <i>kan</i> dat wel.</li>' +
         '<li>Lees de aanwijzingen. <b>Naast</b> betekent links, rechts, boven of onder. <b>Hoger</b> betekent in een rij dichter bij de bovenkant.</li>' +
-        '<li>De moordenaar was de <b>enige die alleen was met het slachtoffer</b> 😵 in een kamer.</li>',
+        '<li>De moordenaar was de <b>enige die alleen was met het slachtoffer</b> 😵 in een kamer.</li>' +
+        '<li>Vast? Een 💡 <b>hint</b> zet één persoon voor je neer: +30 s, de volgende +60 s, dan +90 s… Een foute gok kost minder: +15 s, dan +30 s, +45 s…</li>',
       how: '<b>Tik op een persoon</b> en dan op een vakje. Tik nog eens om die persoon weer op te pakken.<br>Tik op een leeg vakje voor een ✕. Tik op een aanwijzing om hem door te strepen.',
       gotIt: 'Begrepen!',
       accTitle: '🔎 Wie was het?', accSub: 'Wie was alleen met {v} 😵?', notSure: 'Weet ik nog niet',
@@ -85,9 +87,9 @@
       cellLabel: '{room}, rij {r}, kolom {c}', marked: 'gemarkeerd',
       tLocked: '🔒 {p} is door een hint neergezet.', tBlocked: 'Niemand kan op {the} staan.', tSpot: '🔒 Daar staat iemand van een hint.',
       tAll: 'Iedereen staat. Wie was het? 🔎', tRight: 'Iedereen staat goed! Wie was het? 🔎',
-      tHint: '💡 {p} stond hier. +30 s', tClear: 'Tik nog eens op ↺ om het bord leeg te maken.', tClash: 'Twee mensen staan in dezelfde rij of kolom.',
-      tWrong: function (v) { return 'Bijna! ' + (v.n === 1 ? '1 persoon staat' : v.n + ' personen staan') + ' op de verkeerde plek. +30 s'; },
-      tNotHim: 'Iedereen staat goed, maar {p} was niet alleen met het slachtoffer. +30 s',
+      tHint: '💡 {p} stond hier. +{s} s', tClear: 'Tik nog eens op ↺ om het bord leeg te maken.', tClash: 'Twee mensen staan in dezelfde rij of kolom.',
+      tWrong: function (v) { return 'Bijna! ' + (v.n === 1 ? '1 persoon staat' : v.n + ' personen staan') + ' op de verkeerde plek. +' + v.s + ' s'; },
+      tNotHim: 'Iedereen staat goed, maar {p} was niet alleen met het slachtoffer. +{s} s',
       tFail: 'Deze zaak lukte niet. Probeer een andere.', tCopied: 'Gekopieerd! Stuur het naar een vriend.',
       didIt: '{p} heeft het gedaan!', aloneWith: 'Alleen met {v} {where}.', yourBest: 'Jouw record ({level}): {t}',
       shareDay: '🔎 Polder Murder · zaak van {d}\nOpgelost in {t} {stars}\n{url}',
@@ -95,7 +97,7 @@
       lbBtn: '🏆 Top 10 van vandaag', lbBtnMe: '🏆 Top 10 van vandaag · jij: #{r}', lbTitle: '🏆 Top 10 van vandaag',
       lbPlayers: function (v) { return v.n === 1 ? '1 speler vandaag' : v.n + ' spelers vandaag'; },
       lbLoading: 'Laden…', lbError: 'De top 10 laden lukt niet.', lbEmpty: 'Nog niemand heeft de zaak van vandaag opgelost. Wees de eerste!',
-      lbRule: 'De snelste tijd wint. Elke hint en elke fout telt 30 s erbij. Alleen je eerste oplossing van de dag telt.',
+      lbRule: 'De snelste tijd wint. Hints tellen 30 s, 60 s, 90 s… erbij, foute gokken 15 s, 30 s, 45 s… Alleen je eerste oplossing van de dag telt.',
       lbResets: 'Nieuwe zaak over {t}', lbHm: '{h} u {m} min', lbM: '{m} min', lbOwner: 'Maker van Polder Murder',
       lbYou: 'Jij: ', lbCode: ' · naamcode ', lbShow: 'toon', lbHide: 'verberg',
       lbCodeHint: 'Zelfde naam en code als in Polder Dash, Ditch Jumper en Stampede. Houd de code geheim, net als een wachtwoord.',
@@ -124,7 +126,8 @@
       rules: '<li><b>In jeder Reihe und in jeder Spalte steht genau eine Person.</b></li>' +
         '<li>Auf einer 🐄 Kuh, einem 🌳 Baum oder einem 🚜 Traktor kann niemand stehen. Auf einem 🪑 Stuhl oder in den 🌷 Tulpen <i>schon</i>.</li>' +
         '<li>Lies die Hinweise. <b>Neben</b> heißt links, rechts, oben oder unten. <b>Weiter oben</b> heißt in einer Reihe näher am oberen Rand.</li>' +
-        '<li>Der Mörder war die <b>einzige Person, die allein mit dem Opfer</b> 😵 in einem Raum war.</li>',
+        '<li>Der Mörder war die <b>einzige Person, die allein mit dem Opfer</b> 😵 in einem Raum war.</li>' +
+        '<li>Festgefahren? Ein 💡 <b>Tipp</b> stellt eine Person für dich hin: +30 s, der nächste +60 s, dann +90 s… Eine falsche Vermutung kostet weniger: +15 s, dann +30 s, +45 s…</li>',
       how: '<b>Tippe auf eine Person</b>, dann auf ein Feld. Tippe sie nochmal an, um sie wieder aufzuheben.<br>Tippe auf ein leeres Feld für ein ✕. Tippe auf einen Hinweis, um ihn abzuhaken.',
       gotIt: 'Alles klar!',
       accTitle: '🔎 Wer war’s?', accSub: 'Wer war allein mit {v} 😵?', notSure: 'Noch nicht sicher',
@@ -137,9 +140,9 @@
       cellLabel: '{room}, Reihe {r}, Spalte {c}', marked: 'markiert',
       tLocked: '🔒 {p} wurde durch einen Tipp gesetzt.', tBlocked: 'Auf {the} kann niemand stehen.', tSpot: '🔒 Dieser Platz gehört zu einem Tipp.',
       tAll: 'Alle stehen. Wer war’s? 🔎', tRight: 'Alle stehen richtig! Wer war’s? 🔎',
-      tHint: '💡 {p} stand hier. +30 s', tClear: 'Tippe nochmal auf ↺, um das Feld zu leeren.', tClash: 'Zwei Personen stehen in derselben Reihe oder Spalte.',
-      tWrong: function (v) { return 'Fast! ' + (v.n === 1 ? '1 Person steht' : v.n + ' Personen stehen') + ' an der falschen Stelle. +30 s'; },
-      tNotHim: 'Alle stehen richtig, aber {p} war nicht allein mit dem Opfer. +30 s',
+      tHint: '💡 {p} stand hier. +{s} s', tClear: 'Tippe nochmal auf ↺, um das Feld zu leeren.', tClash: 'Zwei Personen stehen in derselben Reihe oder Spalte.',
+      tWrong: function (v) { return 'Fast! ' + (v.n === 1 ? '1 Person steht' : v.n + ' Personen stehen') + ' an der falschen Stelle. +' + v.s + ' s'; },
+      tNotHim: 'Alle stehen richtig, aber {p} war nicht allein mit dem Opfer. +{s} s',
       tFail: 'Dieser Fall ging nicht. Versuch einen anderen.', tCopied: 'Kopiert! Schick es einem Freund.',
       didIt: '{p} war es!', aloneWith: 'Allein mit {v} {where}.', yourBest: 'Dein Rekord ({level}): {t}',
       shareDay: '🔎 Polder Murder · Fall vom {d}\nGelöst in {t} {stars}\n{url}',
@@ -147,7 +150,7 @@
       lbBtn: '🏆 Top 10 von heute', lbBtnMe: '🏆 Top 10 von heute · du: #{r}', lbTitle: '🏆 Top 10 von heute',
       lbPlayers: function (v) { return v.n === 1 ? '1 Spieler heute' : v.n + ' Spieler heute'; },
       lbLoading: 'Lädt…', lbError: 'Die Top 10 konnte nicht geladen werden.', lbEmpty: 'Noch hat niemand den Fall von heute gelöst. Sei der Erste!',
-      lbRule: 'Die schnellste Zeit gewinnt. Jeder Tipp und jeder Fehler zählt 30 s dazu. Nur deine erste Lösung des Tages zählt.',
+      lbRule: 'Die schnellste Zeit gewinnt. Tipps zählen 30 s, 60 s, 90 s… dazu, falsche Vermutungen 15 s, 30 s, 45 s… Nur deine erste Lösung des Tages zählt.',
       lbResets: 'Neuer Fall in {t}', lbHm: '{h} Std. {m} Min.', lbM: '{m} Min.', lbOwner: 'Macher von Polder Murder',
       lbYou: 'Du: ', lbCode: ' · Namenscode ', lbShow: 'zeigen', lbHide: 'verbergen',
       lbCodeHint: 'Gleicher Name und Code wie in Polder Dash, Ditch Jumper und Stampede. Halte den Code geheim, wie ein Passwort.',
