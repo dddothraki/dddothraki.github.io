@@ -102,6 +102,7 @@
   #lbList .own { font-size:.9em; line-height:1; vertical-align:.18em; }
   #lbList .mt { color:var(--muted); font-size:12px; }
   #lbList .sc { min-width:40px; text-align:right; font-weight:900; color:var(--gold); }
+  .lbpriv { margin:0; font-size:12px; }
 </style>
 </head>
 <body>
@@ -148,6 +149,7 @@
     <div id="lb" class="hidden">
       <div id="lbForm" class="hidden"><input id="lbIn" maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="nickname" enterkeyhint="send" spellcheck="false" autocapitalize="off"><button id="lbPost">Post</button></div>
       <div id="lbCodeRow" class="hidden"><input id="lbCode" maxlength="9" placeholder="Name code (ABCD-2345)" aria-label="Name code" autocomplete="off" spellcheck="false" autocapitalize="characters"></div>
+      <p id="lbPriv" class="how lbpriv hidden">🙈 Don't use your real name: everyone can see it.</p>
       <p id="lbName" class="how hidden">Playing as <b id="lbWho"></b> · <button id="lbChange" class="linkbtn">change</button></p>
       <p id="lbMsg" class="how"></p>
     </div>
@@ -182,7 +184,7 @@
 <script src="../shared/wallet.js?v=2"></script>
 <script src="../shared/shop.js?v=3"></script>
 <script src="look.js?v=2"></script>
-<script src="board.js?v=8"></script>
+<script src="board.js?v=9"></script>
 <script src="game.js?v=6"></script>
 <script>
   // winkel: kleding kopen met je punten (../shared/shop.js); spaarpot en outfit bij je naam (../shared/wallet.js)

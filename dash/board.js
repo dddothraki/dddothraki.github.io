@@ -109,6 +109,7 @@
     var wasHidden = $('lbCodeRow').classList.contains('hidden');
     $('lbForm').classList.toggle('hidden', !on);
     $('lbCodeRow').classList.toggle('hidden', !(on && withCode));
+    if ($('lbPriv')) $('lbPriv').classList.toggle('hidden', !on); // geen echte naam (lijsten zijn openbaar)
     if (on && withCode && wasHidden) $('lbCode').value = '';
     $('lbName').classList.toggle('hidden', on || !store.get('name', ''));
     drawMe();
@@ -119,6 +120,7 @@
     var anchor = where === 'board' ? $('lbMeBtn') : $('lbName');
     box.insertBefore($('lbForm'), anchor);
     box.insertBefore($('lbCodeRow'), anchor);
+    if ($('lbPriv')) box.insertBefore($('lbPriv'), anchor);
     box.appendChild($('lbMsg'));
   }
   function drawMe() {

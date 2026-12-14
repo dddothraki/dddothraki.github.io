@@ -132,6 +132,7 @@
     var wasHidden = $('lbCodeRow').classList.contains('hidden');
     $('lbForm').classList.toggle('hidden', !on);
     $('lbCodeRow').classList.toggle('hidden', !(on && withCode));
+    if ($('lbPriv')) $('lbPriv').classList.toggle('hidden', !on); // geen echte naam (lijsten zijn openbaar)
     if (on && withCode && wasHidden) $('lbCode').value = '';
     $('lbName').classList.toggle('hidden', on || !shared.get('name', ''));
     drawMe();
@@ -141,6 +142,7 @@
     var anchor = where === 'board' ? $('lbMeBtn') : $('lbName');
     box.insertBefore($('lbForm'), anchor);
     box.insertBefore($('lbCodeRow'), anchor);
+    if ($('lbPriv')) box.insertBefore($('lbPriv'), anchor);
     box.appendChild($('lbMsg'));
   }
   function drawMe() {
@@ -301,7 +303,11 @@
     for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].getAttribute('data-p') === period);
     if (live !== true) {
       draw(period);
-      if (live === null) whenLive().then(function () { if (api.open && tab === period) load(period); });
+      // server nog onbekend: opnieuw laden zodra we het weten; mislukt het (geen internet), dan pas na 5 s opnieuw
+      // (anders vraagt dit scherm de lijst honderden keren per seconde op)
+      if (live === null) whenLive().then(function () {
+        setTimeout(function () { if (api.open && tab === period) load(period); }, live === null ? 5000 : 0);
+      });
       return;
     }
     if (period === 'day' && firstTop && !cache.day) cache.day = firstTop;

@@ -107,7 +107,8 @@
   // spec: { daily, date, level, num, seed }   G: { pos[], marks[], done[], locked[], t, hints, mistakes, won }
   var Z = null, spec = null, G = null;
   var sel = -1;                // gekozen persoon (bak), -1 = niemand
-  var runSince = 0;            // performance.now() terwijl de klok loopt
+  var runSince = 0;            // klokstand (clk()) toen dit stuk spelen begon; 0 = klok staat stil
+  var runPerf = 0;             // performance.now() op dat moment (dagzaak: klok van het toestel verzetten helpt niet)
   var cells = [], trayBtns = [], clueEls = [];
 
   function freeSpec(level, num) {
@@ -118,15 +119,33 @@
   function saveKey(s) { return s.daily ? 'save.daily' : 'save.free'; }
   function caseName(s) { return s.daily ? L.t('caseDay', { d: L.day(s.date) }) : L.t('caseNum', { n: s.num }); }
 
-  function now() { return G ? G.t + (runSince ? performance.now() - runSince : 0) : 0; }
-  function startClock() { if (G && !G.won && !runSince) runSince = performance.now(); }
-  function stopClock() { if (runSince) { G.t += performance.now() - runSince; runSince = 0; } }
+  // Zaak van de dag: de klok loopt door, ook in een venster, in het menu, in een andere app of met de pagina dicht
+  // (anders kun je wegklikken en rustig puzzelen terwijl je tijd stilstaat). Alleen de eerste uitleg voor nieuwe spelers
+  // telt niet mee. Daarom bij de dagzaak de echte klok (Date.now: loopt ook door als de telefoon slaapt).
+  // Vrije zaken pauzeren zoals altijd.
+  var intro = false;           // eerste uitleg staat open bij een nieuwe zaak: klok staat even stil
+  function nonstop() { return !!(spec && spec.daily && G && !G.won); }
+  function clk() { return spec && spec.daily ? Date.now() : performance.now(); }
+  // dagzaak: de grootste van de twee klokken telt (echte tijd telt slapen mee, performance.now telt door als de klok terug wordt gezet)
+  function since() {
+    if (!runSince) return 0;
+    if (!(spec && spec.daily)) return Math.max(0, performance.now() - runSince);
+    return Math.max(0, Date.now() - runSince, performance.now() - runPerf);
+  }
+  function now() { return G ? G.t + since() : 0; }
+  function startClock() { if (G && !G.won && !runSince) { runSince = clk(); runPerf = performance.now(); } }
+  function stopClock() { if (runSince) { G.t += since(); runSince = 0; } }
   function save() {
     if (!G || !spec) return;
     var t = G.t;
     G.t = now();
+    G.at = Date.now(); G.run = !!runSince;   // bij de dagzaak telt de tijd tot je terugkomt ook mee
     store.set(saveKey(spec), { spec: spec, G: G });
     G.t = t;
+  }
+  // bewaarde dagzaak: hoe lang hij al dicht was terwijl de klok liep
+  function awayMs(g, s) {
+    return s && s.daily && g && g.run && typeof g.at === 'number' ? Math.max(0, Math.min(30 * 3600000, Date.now() - g.at)) : 0;
   }
 
   function hideToast() { clearTimeout(toastT); $('toast').className = 'hidden'; }
@@ -135,10 +154,12 @@
     hideToast();
     var z = E.generate(s.level, s.seed);
     if (!z) { toast(L.t('tFail'), 'bad'); return; }
-    Z = z; spec = s; sel = -1; runSince = 0;
+    Z = z; spec = s; sel = -1; runSince = 0; intro = false;
     var N = Z.n * Z.n;
-    if (saved && saved.pos && saved.pos.length === Z.n && saved.marks && saved.marks.length === N) G = saved;
-    else {
+    if (saved && saved.pos && saved.pos.length === Z.n && saved.marks && saved.marks.length === N) {
+      G = saved;
+      G.t += awayMs(G, s);   // dagzaak: de klok liep door terwijl je weg was
+    } else {
       G = { pos: [], marks: [], done: [], locked: [], t: 0, hints: 0, mistakes: 0, won: false };
       for (var i = 0; i < Z.n; i++) { G.pos.push(-1); G.locked.push(false); }
       for (i = 0; i < N; i++) G.marks.push(0);
@@ -149,7 +170,8 @@
     showPlay();
     save();
     needToken();
-    if (!stats().rules) openOverlay('rules');
+    if (!stats().rules) { intro = !saved; openOverlay('rules'); }
+    else if (s.daily && !saved) toast(L.t('tDaily'));
   }
 
   // dagzaak: token van de server bij de start (voor de top 10). Komt het pas als je al naar het menu ging, dan bij de bewaarde zaak.
@@ -546,17 +568,18 @@
   // spelregels, met de regel over hints en fouten pas vanaf de dag van de wissel
   function drawRules() {
     var ol = document.querySelector('#rules ol');
-    if (ol) ol.innerHTML = L.t('rules') + (nlDay(Date.now()) >= STEP_FROM ? L.t('rulesHint') : '');
+    if (ol) ol.innerHTML = L.t('rules') + (nlDay(Date.now()) >= STEP_FROM ? L.t('rulesHint') : '') + L.t('rulesDaily');
   }
   function openOverlay(id) {
     if (id === 'rules') drawRules();
     $(id).classList.remove('hidden'); open[id] = true;
-    stopClock();
+    if (!nonstop() || intro) stopClock();   // dagzaak: de klok loopt door (behalve bij de eerste uitleg)
     var f = $(id).querySelector('.big, button');
     if (f) try { f.focus({ preventScroll: true }); } catch (e) { /* */ }
   }
   function closeOverlay(id) {
     $(id).classList.add('hidden'); delete open[id];
+    if (id === 'rules') intro = false;
     if (!Object.keys(open).length && !$('play').classList.contains('hidden') && !document.hidden) startClock();
   }
   function showPlay() {
@@ -568,7 +591,7 @@
   }
   function showMenu() {
     hideToast();
-    if (G && !G.won) { stopClock(); save(); }
+    if (G && !G.won) { save(); if (!nonstop()) stopClock(); }   // dagzaak: klok loopt in het menu door (en blijft zo bewaard)
     ['rules', 'accuse', 'win'].forEach(function (id) { $(id).classList.add('hidden'); delete open[id]; });
     $('play').classList.add('hidden');
     $('menu').classList.remove('hidden');
@@ -585,7 +608,7 @@
     var d = s.daily[today], dsave = store.get('save.daily', null);
     var sub = L.t('dailySub', { level: L.level(DAILY_LEVEL) });
     if (d) sub = L.t('dailyDone', { t: fmtTime(d.t), stars: stars(d.stars) });
-    else if (dsave && dsave.spec && dsave.spec.date === today && dsave.G && !dsave.G.won) sub = L.t('dailyBusy', { t: fmtTime(dsave.G.t) });
+    else if (dsave && dsave.spec && dsave.spec.date === today && dsave.G && !dsave.G.won) sub = L.t('dailyBusy', { t: fmtTime(dsave.G.t + awayMs(dsave.G, dsave.spec)) });
     $('dailySub').textContent = sub;
     ['easy', 'medium', 'hard'].forEach(function (lv) {
       var b = s.best[lv];
@@ -662,7 +685,7 @@
 
   // klok: pauze als de pagina weg is; af en toe opslaan
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) { if (G && !G.won) { stopClock(); save(); } }
+    if (document.hidden) { if (G && !G.won) { if (!nonstop()) stopClock(); save(); } }
     else if (G && !$('play').classList.contains('hidden') && !Object.keys(open).length) startClock();
   });
   window.addEventListener('pagehide', function () { if (G && !G.won) save(); });
@@ -670,6 +693,7 @@
   setInterval(function () {
     if (!runSince) return;
     tick();
+    if (nonstop() && spec.date === nlDay(Date.now()) && !$('menu').classList.contains('hidden')) $('dailySub').textContent = L.t('dailyBusy', { t: fmtTime(now()) });
     if (++saveTick % 20 === 0) { save(); needToken(); }
   }, 250);
 

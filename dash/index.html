@@ -144,6 +144,7 @@
   #olGo { background:var(--gold); }
   #olPlayers .sc { color:var(--green); font-size:13px; min-width:0; }
   #itemBtn span { font-size:11px; font-weight:800; color:var(--gold); margin-top:3px; letter-spacing:1px; }
+  .lbpriv { margin:0; font-size:12px; }
 </style>
 </head>
 <body>
@@ -195,6 +196,7 @@
     <div id="lb" class="hidden">
       <div id="lbForm" class="hidden"><input id="lbIn" maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="nickname" enterkeyhint="send" spellcheck="false" autocapitalize="off"><button id="lbPost">Post</button></div>
       <div id="lbCodeRow" class="hidden"><input id="lbCode" maxlength="9" placeholder="Name code (ABCD-2345)" aria-label="Name code" autocomplete="off" spellcheck="false" autocapitalize="characters"></div>
+      <p id="lbPriv" class="how lbpriv hidden">🙈 Don't use your real name: everyone can see it.</p>
       <p id="lbName" class="how hidden">Playing as <b id="lbWho"></b> · <button id="lbChange" class="linkbtn">change</button></p>
       <p id="lbMsg" class="how"></p>
     </div>
@@ -294,7 +296,7 @@
 <script src="../shared/wallet.js?v=2"></script>
 <script src="../shared/shop.js?v=3"></script>
 <script src="look.js?v=1"></script>
-<script src="board.js?v=7"></script>
+<script src="board.js?v=8"></script>
 <script src="raceboard.js?v=2"></script>
 <script src="online.js?v=3"></script>
 <script>
@@ -319,7 +321,7 @@
     document.getElementById('game').classList.remove('hidden');
     if (why === 'asked') document.getElementById('try3d').classList.remove('hidden');
     var pb = document.getElementById('playBtn'); pb.disabled = false; pb.textContent = '\u25B6 RUN';
-    var s = document.createElement('script'); s.src = 'classic.js?v=3'; document.body.appendChild(s);
+    var s = document.createElement('script'); s.src = 'classic.js?v=4'; document.body.appendChild(s);
   };
   (function () {
     var ok = false;
@@ -331,7 +333,7 @@
   })();
 </script>
 <script type="module">
-  if (!window.__dashClassic) import('./game3d.js?v=17').catch(function (e) { if (!window.__dash3dStarted) window.__dashFallback(e && e.message); });
+  if (!window.__dashClassic) import('./game3d.js?v=18').catch(function (e) { if (!window.__dash3dStarted) window.__dashFallback(e && e.message); });
 </script>
 <script>
   // Start de 3D-versie na 15 s nog niet (heel traag netwerk, oude browser), dan de platte versie.

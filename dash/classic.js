@@ -17,6 +17,10 @@
   let tile = null, fogSprite = null;
 
   // ---------- hulpjes ----------
+  // "minder beweging" aan op het toestel: geen flikkeren voor een blackout (langzaam dimmen) en geen schudden
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  // flikkeren voor een blackout: 2 keer per seconde (onder de grens van 3 voor epilepsie)
+  const FLICKER_HZ = 2;
   const rnd = (a, b) => a + Math.random() * (b - a);
   const rndInt = (a, b) => Math.floor(rnd(a, b + 1));
   const chance = p => Math.random() < p;
@@ -554,10 +558,10 @@
         if (G.blackPhase === null) {
           G.blackT -= dt;
           if (G.blackT <= 0) { G.blackPhase = 'flicker'; G.blackClock = 0; Sound.buzz(); }
-          G.light = Math.min(1, G.light + dt * 4);
+          G.light = Math.min(1, G.light + dt * (calm.matches ? 1.5 : 4));
         } else if (G.blackPhase === 'flicker') {
           G.blackClock += dt;
-          G.light = 0.7 + 0.3 * Math.cos(G.blackClock * Math.PI * 2 * 3.5);
+          G.light = calm.matches ? 1 - 0.4 * Math.min(1, G.blackClock / 0.9) : 0.7 + 0.3 * Math.cos(G.blackClock * Math.PI * 2 * FLICKER_HZ);
           if (G.blackClock > 0.9) {
             G.blackPhase = 'dark'; G.blackClock = 0;
             let moved = false;
@@ -571,7 +575,7 @@
           }
         } else {
           G.blackClock += dt;
-          G.light = Math.max(0.1, G.light - dt * 6);
+          G.light = Math.max(0.1, G.light - dt * (calm.matches ? 1.5 : 6));
           if (G.blackClock > 1.1) { G.blackPhase = null; G.blackT = rnd(12, 20); }
         }
       }
@@ -925,7 +929,8 @@
   }
 
   function render() {
-    const sx = G.shake > 0 ? rnd(-1, 1) * G.shake * 7 : 0, sy = G.shake > 0 ? rnd(-1, 1) * G.shake * 7 : 0;
+    const shk = calm.matches ? 0 : G.shake;
+    const sx = shk > 0 ? rnd(-1, 1) * shk * 7 : 0, sy = shk > 0 ? rnd(-1, 1) * shk * 7 : 0;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (sx || sy) { ctx.fillStyle = '#070b10'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     // grond, op hele pixels zodat er geen naden tussen de tegels komen

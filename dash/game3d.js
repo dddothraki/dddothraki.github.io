@@ -57,6 +57,10 @@ if (!best || typeof best.score !== 'number' || typeof best.meters !== 'number') 
 
 // ---------- three.js ----------
 const isTouch = matchMedia('(pointer: coarse)').matches;
+// "minder beweging" aan op het toestel: geen flikkeren voor een blackout (langzaam dimmen) en geen schudden
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+// flikkeren voor een blackout: 2 keer per seconde (onder de grens van 3 voor epilepsie)
+const FLICKER_HZ = 2;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch || (window.devicePixelRatio || 1) < 2, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
@@ -1462,14 +1466,14 @@ function update(rdt) {
       if (G.blackPhase === null) {
         G.blackT -= dt;
         if (G.blackT <= 0) { G.blackPhase = 'flicker'; G.blackClock = 0; Sound.buzz(); }
-        G.light = Math.min(1, G.light + dt * 4);
+        G.light = Math.min(1, G.light + dt * (calm.matches ? 1.5 : 4));
       } else if (G.blackPhase === 'flicker') {
         G.blackClock += dt;
-        G.light = 0.7 + 0.3 * Math.cos(G.blackClock * Math.PI * 2 * 3.5);
+        G.light = calm.matches ? 1 - 0.4 * Math.min(1, G.blackClock / 0.9) : 0.7 + 0.3 * Math.cos(G.blackClock * Math.PI * 2 * FLICKER_HZ);
         if (G.blackClock > 0.9) { G.blackPhase = 'dark'; G.blackClock = 0; G.crowsMoved = false; }
       } else {
         G.blackClock += dt;
-        G.light = Math.max(0.1, G.light - dt * 6);
+        G.light = Math.max(0.1, G.light - dt * (calm.matches ? 1.5 : 6));
         if (!G.crowsMoved && G.light <= 0.15 && G.race) G.crowsMoved = true; // RACE: niet schuiven (de computer ziet dat niet)
         if (!G.crowsMoved && G.light <= 0.15) {
           // pas schuiven als het licht echt uit is (in 3D zie je het anders gebeuren)
@@ -1746,7 +1750,7 @@ function render(dt = 0) {
   }
 
   // camera schuin achter de speler
-  const shake = G.shake;
+  const shake = calm.matches ? 0 : G.shake;
   applyLook();
   // benen: zwaaien bij het rennen (minder in de lucht), stil als hij valt; in de winkel rent hij op de plaats
   const shopOn = !!(window.DashLook && window.DashLook.shop);

@@ -45,6 +45,18 @@
   .intro h1 span { color: var(--gold); }
   .intro p { color: var(--muted); font-size: 18px; margin: 0; max-width: 620px; }
 
+  /* snel spelen: vier speltegels bovenaan (op de telefoon 2 x 2, zodat je meteen kunt kiezen) */
+  .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 22px 0 0; }
+  .tile { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; background: #05080c;
+    border: 1px solid var(--line); text-decoration: none; }
+  .tile img { width: 100%; height: 100%; object-fit: cover; transition: transform .2s; }
+  .tile:hover img { transform: scale(1.04); }
+  .tile::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, rgba(0,0,0,.88)); }
+  .tile .tn { position: absolute; left: 10px; right: 8px; bottom: 32px; z-index: 1; font-weight: 900; font-size: 18px; line-height: 1.1; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+  .tile .tp { position: absolute; left: 10px; bottom: 9px; z-index: 1; font-size: 12px; font-weight: 900; letter-spacing: .5px;
+    background: var(--gold); color: #111; padding: 2px 8px; border-radius: 6px; }
+  .tile:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; }
+
   section { padding: 28px 0; }
   .label { font-size: 12px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
 
@@ -145,8 +157,20 @@
     .top .rk { width: 22px; }
     .board .btn { align-self: stretch; }
     .btn.play { align-self: stretch; }
+    /* telefoon: menu op één regel (opzij schuiven), korter intro, tegels 2 x 2 */
+    header { padding: 12px 0 4px; }
+    header .wrap { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 6px; }
+    /* rechts extra ruimte: helemaal doorgeschoven valt het laatste woord buiten de vervaging */
+    nav { align-self: stretch; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 72px 0 16px;
+      -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent); mask-image: linear-gradient(90deg, #000 82%, transparent); }
+    nav::-webkit-scrollbar { display: none; }
+    nav a { flex: none; white-space: nowrap; padding: 6px 9px; }
+    .intro { padding-top: 12px; }
+    .intro p { font-size: 16px; }
+    .quick { grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+    .tile .tn { font-size: 17px; }
   }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .tile img { transition: none; } }
 </style>
 </head>
 <body>
@@ -174,6 +198,12 @@
   <div class="intro">
     <h1>Spooky Dutch nights &amp; <span>egg heists.</span></h1>
     <p>Play Polder Dash, Ditch Jumper, Stampede and Polder Murder right here in your browser, then grab your friends for our Roblox games. Everything is free.</p>
+    <div class="quick" role="navigation" aria-label="Play a game">
+      <a class="tile" href="dash/" aria-label="Play Polder Dash"><img src="assets/dash_shot.jpg" alt="" width="540" height="912" style="object-position: center 75%"><span class="tn">Polder Dash</span><span class="tp" aria-hidden="true">▶ PLAY</span></a>
+      <a class="tile" href="jump/" aria-label="Play Ditch Jumper"><img src="assets/jump_shot.jpg" alt="" width="540" height="912" style="object-position: center 50%"><span class="tn">Ditch Jumper</span><span class="tp" aria-hidden="true">▶ PLAY</span></a>
+      <a class="tile" href="stampede/" aria-label="Play Stampede"><img src="assets/stampede_shot.jpg?v=2" alt="" width="540" height="912" style="object-position: center 45%"><span class="tn">Stampede</span><span class="tp" aria-hidden="true">▶ PLAY</span></a>
+      <a class="tile" href="murder/" aria-label="Play Polder Murder"><img src="assets/murder_shot.jpg" alt="" width="540" height="912" style="object-position: center 10%"><span class="tn">Polder Murder</span><span class="tp" aria-hidden="true">▶ PLAY</span></a>
+    </div>
   </div>
 
   <section id="play" aria-labelledby="dash-title">

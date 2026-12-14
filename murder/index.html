@@ -190,6 +190,7 @@
   .lbform { display:flex; flex-direction:column; align-items:center; gap:8px; width:100%; }
   .lbform input { font:inherit; font-size:17px; padding:11px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.25); background:#0b1117; color:#fff;
     width:100%; text-align:center; -webkit-user-select:text; user-select:text; }
+  .lbpriv { margin:0; font-size:12px; }
   .lbform input:focus { outline:2px solid var(--gold); outline-offset:1px; }
   .linkbtn { background:none; border:0; padding:2px 4px; color:#8fc3ff; font-size:13px; font-weight:700; text-decoration:underline; box-shadow:none; }
   #lbMe .code { font-variant-numeric:tabular-nums; letter-spacing:1px; }
@@ -307,6 +308,7 @@
       <p class="how" id="lbMe"></p>
       <div id="lbForm" class="lbform hidden">
         <input id="lbName" maxlength="12" autocomplete="nickname" autocapitalize="off" spellcheck="false" data-tp="lbNamePh" data-ta="lbNamePh" placeholder="Your name" aria-label="Your name">
+        <p class="how lbpriv" data-t="lbPriv">🙈 Don't use your real name: everyone can see it.</p>
         <input id="lbCode" class="hidden" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" data-tp="lbCodePh" data-ta="lbCodePh" placeholder="Name code" aria-label="Name code">
         <button id="lbPost" class="big">Save</button>
         <button id="lbHaveCode" class="linkbtn" type="button" data-t="lbHaveCode">I have a name code</button>
@@ -323,8 +325,8 @@
 <div id="toast" class="hidden" role="status" aria-live="polite"></div>
 
 <script src="engine.js?v=1"></script>
-<script src="lang.js?v=5"></script>
+<script src="lang.js?v=6"></script>
 <script src="board.js?v=3"></script>
-<script src="game.js?v=6"></script>
+<script src="game.js?v=7"></script>
 </body>
 </html>
