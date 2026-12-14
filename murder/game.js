@@ -172,7 +172,16 @@
     document.documentElement.style.setProperty('--n', n);
     board.textContent = '';
     cells = [];
-    var labelled = {};
+    // stroken: stukjes van een kamer naast elkaar in één rij (in leesvolgorde); het label komt in de bovenste strook
+    // waar de naam past (zie placeLabel), eerst gewoon in de eerste
+    var runs = {}, labelled = {};
+    for (var c0 = 0; c0 < N; c0++) {
+      var rm = Z.rooms[c0], k0 = c0 % n;
+      if (k0 > 0 && Z.rooms[c0 - 1] === rm) continue;
+      var len = 1;
+      while (k0 + len < n && Z.rooms[c0 + len] === rm) len++;
+      (runs[rm] = runs[rm] || []).push({ c: c0, len: len });
+    }
     for (var c = 0; c < N; c++) {
       var r = (c / n) | 0, k = c % n, room = Z.rooms[c];
       var b = el('button', 'cell');
@@ -185,10 +194,9 @@
       if (!labelled[room]) {
         // het label mag over de volgende vakjes van dezelfde kamer heen lopen (lange namen, bv. Duits)
         labelled[room] = 1;
-        var run = 1;
-        while (k + run < n && Z.rooms[c + run] === room) run++;
-        var rl = el('span', 'rl', L.room(Z.roomNames[room]).name);
-        if (run > 1) rl.style.right = 'calc(' + (-(run - 1) * 100) + '% + 2px)';
+        var rl = el('span', 'rl', L.room(Z.roomNames[room]).label);
+        rl._runs = runs[room];
+        setRun(rl, runs[room][0]);
         b.appendChild(rl);
       }
       var th = Z.things[c];
@@ -244,16 +252,44 @@
     fit();
   }
 
-  // kamernamen die niet passen: kleiner letter (alleen als het bord zichtbaar is)
+  // kamernamen op het bord laten passen (alleen als het bord zichtbaar is)
   function fitLabels() {
     if ($('play').classList.contains('hidden')) return;
     var ls = document.querySelectorAll('#board .rl');
-    for (var i = 0; i < ls.length; i++) {
-      var e = ls[i];
-      e.style.fontSize = '';
-      var fs = parseFloat(getComputedStyle(e).fontSize), guard = 0;
-      while (e.scrollWidth > e.clientWidth + 0.5 && fs > 6.5 && guard++ < 14) { fs -= 0.5; e.style.fontSize = fs + 'px'; }
+    for (var i = 0; i < ls.length; i++) placeLabel(ls[i]);
+  }
+  // label in een strook zetten: over alle vakjes van die strook, op één regel of (two) op twee regels
+  function setRun(e, run, two) {
+    if (cells && cells[run.c] && e.parentNode !== cells[run.c].b) cells[run.c].b.appendChild(e);
+    e.style.right = run.len > 1 ? 'calc(' + (-(run.len - 1) * 100) + '% + 2px)' : '';
+    e.classList.toggle('two', !!two);
+    e.style.fontSize = '';
+  }
+  function fits(e) { return e.scrollWidth <= e.clientWidth + 0.5; }
+  // kleiner tot het past (niet kleiner dan 6,5 px); geeft de lettergrootte terug
+  function shrinkLabel(e) {
+    var fs = parseFloat(getComputedStyle(e).fontSize), guard = 0;
+    while (!fits(e) && fs > 6.5 && guard++ < 14) { fs -= 0.5; e.style.fontSize = fs + 'px'; }
+    return fits(e) ? fs : 0;
+  }
+  // 1) de bovenste strook waar de naam op gewone grootte past; 2) anders de breedste strook, met kleinere letters
+  // of, als de naam een afbreekpunt heeft en dat groter blijft, op twee regels (bv. SCHWEINE-STALL)
+  function placeLabel(e) {
+    var runs = e._runs, best = 0, i;
+    if (!runs) return;
+    for (i = 0; i < runs.length; i++) {
+      setRun(e, runs[i]);
+      if (fits(e)) return;
+      if (runs[i].len > runs[best].len) best = i;
     }
+    setRun(e, runs[best]);
+    var full = parseFloat(getComputedStyle(e).fontSize), one = shrinkLabel(e);
+    if (one >= full * 0.85 || e.textContent.indexOf('\u00AD') < 0) return;
+    setRun(e, runs[best], true);
+    var two = shrinkLabel(e);
+    if (two > one) return;
+    setRun(e, runs[best]);
+    shrinkLabel(e);
   }
 
   function personAt(c) { for (var p = 0; p < Z.n; p++) if (G.pos[p] === c) return p; return -1; }
@@ -306,13 +342,13 @@
       li.classList.toggle('done', !!G.done[i]);
       li.classList.toggle('hot', sel >= 0 && li.dataset.who.split(',').indexOf(String(sel)) >= 0);
     });
-    var acc = $('accuseBtn');
-    if (G.won) { acc.disabled = false; acc.textContent = L.t('closed'); }
-    else { acc.disabled = !allPlaced(); acc.textContent = L.t('accuse'); }
+    var acc = $('accuseBtn'), accTxt = L.t(G.won ? 'closed' : 'accuse');
+    acc.disabled = G.won ? false : !allPlaced();
+    if (acc.textContent !== accTxt) { acc.textContent = accTxt; fitAccuse(); }
     $('hintBtn').disabled = G.won;
     var hb = $('hintBtn');             // prijs van de volgende hint klein eronder (zo blijft de knop smal)
-    hb.textContent = L.t('hint');
-    if (!G.won) hb.appendChild(el('small', '', '+' + cost('hint') / 1000 + ' s'));
+    hb.textContent = L.t('hint');      // geen prijs als er niets meer te hinten valt (dan kost het ook niets)
+    if (!G.won && hintPick() >= 0) hb.appendChild(el('small', '', '+' + cost('hint') / 1000 + ' s'));
     $('clearBtn').disabled = G.won;
     tick();
   }
@@ -375,12 +411,16 @@
     return ms / 1000;
   }
 
+  // wie de volgende hint op zijn plek zet: eerst iemand die verkeerd staat, anders iemand die nog in de bak zit; -1 = niets te hinten
+  function hintPick() {
+    var n = Z.n, p;
+    for (p = 0; p < n; p++) if (!G.locked[p] && G.pos[p] >= 0 && G.pos[p] !== Z.sol[p]) return p;
+    for (p = 0; p < n; p++) if (!G.locked[p] && G.pos[p] < 0) return p;
+    return -1;
+  }
   function hint() {
     if (!G || G.won) return;
-    var n = Z.n, p, pick = -1;
-    // eerst iemand die verkeerd staat, anders iemand die nog in de bak zit
-    for (p = 0; p < n && pick < 0; p++) if (!G.locked[p] && G.pos[p] >= 0 && G.pos[p] !== Z.sol[p]) pick = p;
-    for (p = 0; p < n && pick < 0; p++) if (!G.locked[p] && G.pos[p] < 0) pick = p;
+    var pick = hintPick();
     if (pick < 0) { toast(L.t('tRight'), 'good'); return; }
     var spot = Z.sol[pick], occ = personAt(spot);
     if (occ >= 0) G.pos[occ] = -1;
@@ -569,6 +609,15 @@
     size = Math.max(200, Math.floor(size));
     document.documentElement.style.setProperty('--bs', size + 'px');
     fitLabels();
+    fitAccuse();
+  }
+  // "Wie was het?" / "Wer war's?" op één regel: past het (heel smalle telefoon) niet, dan iets kleinere letters
+  function fitAccuse() {
+    var a = $('accuseBtn');
+    a.style.fontSize = '';
+    if ($('play').classList.contains('hidden')) return;
+    var fs = parseFloat(getComputedStyle(a).fontSize), guard = 0;
+    while (a.scrollWidth > a.clientWidth + 0.5 && fs > 13 && guard++ < 12) { fs -= 0.5; a.style.fontSize = fs + 'px'; }
   }
   window.addEventListener('resize', fit);
 

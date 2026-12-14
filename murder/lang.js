@@ -196,7 +196,8 @@
     bep:   { en: 'Aunt Bep', nl: 'Tante Bep', de: 'Tante Bep' },
   };
 
-  // kamers op hun Engelse naam (zo staan ze in engine.js); pre = woordjes ervoor ("in de", "im", "auf dem")
+  // kamers op hun Engelse naam (zo staan ze in engine.js); pre = woordjes ervoor ("in de", "im", "auf dem");
+  // derde (optioneel): lange naam met een zacht afbreekstreepje, voor het label op het bord als het op twee regels moet
   var ROOMS = {
     Barn:    { nl: ['Schuur', 'in de '],      de: ['Scheune', 'in der '] },
     Kitchen: { nl: ['Keuken', 'in de '],      de: ['Küche', 'in der '] },
@@ -204,12 +205,12 @@
     Cellar:  { nl: ['Kelder', 'in de '],      de: ['Keller', 'im '] },
     Garden:  { nl: ['Tuin', 'in de '],        de: ['Garten', 'im '] },
     Stable:  { nl: ['Stal', 'in de '],        de: ['Stall', 'im '] },
-    Coop:    { nl: ['Kippenhok', 'in het '],  de: ['Hühnerstall', 'im '] },
-    Orchard: { nl: ['Boomgaard', 'in de '],   de: ['Obstgarten', 'im '] },
+    Coop:    { nl: ['Kippenhok', 'in het ', 'Kippen\u00ADhok'],  de: ['Hühnerstall', 'im ', 'Hühner\u00ADstall'] },
+    Orchard: { nl: ['Boomgaard', 'in de ', 'Boom\u00ADgaard'],   de: ['Obstgarten', 'im ', 'Obst\u00ADgarten'] },
     Shed:    { nl: ['Loods', 'in de '],       de: ['Schuppen', 'im '] },
     Chapel:  { nl: ['Kapel', 'in de '],       de: ['Kapelle', 'in der '] },
-    Pigsty:  { nl: ['Varkenshok', 'in het '], de: ['Schweinestall', 'im '] },
-    Attic:   { nl: ['Zolder', 'op '],         de: ['Dachboden', 'auf dem '] },
+    Pigsty:  { nl: ['Varkenshok', 'in het ', 'Varkens\u00ADhok'], de: ['Schweinestall', 'im ', 'Schweine\u00ADstall'] },
+    Attic:   { nl: ['Zolder', 'op '],         de: ['Dachboden', 'auf dem ', 'Dach\u00ADboden'] },
   };
 
   // dingen: naam, lidwoord na "naast"/"met" (a), en "de/der/the ..." voor de melding als je erop tikt
@@ -295,8 +296,8 @@
   }
   function room(en) {
     var R = ROOMS[en];
-    if (code === 'en' || !R || !R[code]) return { name: en, pre: 'in the ' };
-    return { name: R[code][0], pre: R[code][1] };
+    if (code === 'en' || !R || !R[code]) return { name: en, pre: 'in the ', label: en };
+    return { name: R[code][0], pre: R[code][1], label: R[code][2] || R[code][0] };
   }
   function thing(key) {
     var T = THINGS[key][code] || THINGS[key].en;

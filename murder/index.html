@@ -87,6 +87,7 @@
   .cell .rl { position:absolute; top:2px; left:3px; right:2px; font-size:max(8px, calc(var(--cs) * .15)); font-weight:900; text-transform:uppercase;
     letter-spacing:.2px; color:rgba(255,255,255,.85); text-shadow:0 1px 0 rgba(0,0,0,.7), 0 0 3px rgba(0,0,0,.6); pointer-events:none; white-space:nowrap; overflow:hidden;
     text-overflow:clip; text-align:left; z-index:4; }
+  .cell .rl.two { white-space:normal; line-height:1.05; }
   .cell .th { pointer-events:none; }
   .cell.blk { background-image:linear-gradient(rgba(0,0,0,.32), rgba(0,0,0,.32)); cursor:default; }
   .cell.blk .th { font-size:calc(var(--cs) * .56); filter:drop-shadow(0 2px 0 rgba(0,0,0,.4)); }
@@ -122,7 +123,13 @@
   .actions .ghostbtn:disabled { opacity:.4; cursor:default; }
   #hintBtn { padding-top:5px; padding-bottom:5px; line-height:1.15; }
   #hintBtn small { display:block; font-size:12px; font-weight:700; color:var(--gold); }
-  #accuseBtn { flex:1; font-size:18px; padding:10px 8px; }
+  #accuseBtn { flex:1; min-width:0; font-size:18px; padding:10px 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* smalle telefoon: knoppen iets compacter, zodat "Wie was het?" en "Wer war's?" op één regel blijven */
+  @media (max-width: 400px) {
+    .actions { gap:6px; }
+    .actions .ghostbtn { padding-left:9px; padding-right:9px; }
+    #accuseBtn { font-size:16px; padding-left:6px; padding-right:6px; }
+  }
   #accuseBtn:disabled { background:#25313c; color:#7f8c96; box-shadow:0 4px 0 #11181e; cursor:default; }
 
   #cluesBox { flex:1 1 auto; min-height:96px; overflow-y:auto; -webkit-overflow-scrolling:touch; touch-action:pan-y; background:rgba(255,255,255,.04);
@@ -316,8 +323,8 @@
 <div id="toast" class="hidden" role="status" aria-live="polite"></div>
 
 <script src="engine.js?v=1"></script>
-<script src="lang.js?v=4"></script>
+<script src="lang.js?v=5"></script>
 <script src="board.js?v=3"></script>
-<script src="game.js?v=5"></script>
+<script src="game.js?v=6"></script>
 </body>
 </html>
