@@ -370,6 +370,9 @@ export class Board3D {
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
+    // A tap already did its work on pointerup. Without this the phone sends a click afterwards, and that click
+    // lands on whatever just opened at that spot (the promotion choice) and closes it again.
+    el.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     el.addEventListener('wheel', e => {
       e.preventDefault();
       this.view.zoom = THREE.MathUtils.clamp(this.view.zoom * Math.exp(e.deltaY * 0.001), 0.55, 1.6);

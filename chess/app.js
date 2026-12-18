@@ -5,7 +5,7 @@ import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN 
 import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=2';
 import { t, san, setLang, onLang, applyPage } from './i18n.js?v=2';
 
-const V = '2';
+const V = '3';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -249,12 +249,15 @@ function pickPromotion(turn) {
     const black = turn === BLACK;
     promoResolve = resolve;
     const done = t => { promoResolve = null; o.classList.add('hidden'); resolve(t); };
+    // ignore a tap's leftover click that arrives right after the dialog opened (keyboard clicks have detail 0)
+    const opened = performance.now();
+    const stray = e => e.detail > 0 && performance.now() - opened < 450;
     o.querySelectorAll('button').forEach(b => {
       b.textContent = { 5: '♛', 4: '♜', 3: '♝', 2: '♞' }[b.dataset.t];
       b.classList.toggle('bl', black);
-      b.onclick = () => done(+b.dataset.t);
+      b.onclick = e => { if (!stray(e)) done(+b.dataset.t); };
     });
-    o.onclick = e => { if (e.target === o) done(0); };
+    o.onclick = e => { if (e.target === o && !stray(e)) done(0); };
     o.classList.remove('hidden');
     o.querySelector('button').focus();
   });
