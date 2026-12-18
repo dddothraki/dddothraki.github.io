@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dddothraki 3D-Chess: learn chess step by step</title>
+<meta name="description" content="Free 3D chess trainer in your browser. Learn tactics, defence and checkmate patterns with examples, solve puzzles and win challenges against the computer.">
+<meta name="theme-color" content="#0b1117">
+<meta property="og:title" content="Dddothraki 3D-Chess: learn to win at chess">
+<meta property="og:description" content="Lessons with examples, puzzles and challenges against the computer, on a 3D board. Free, no download.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://dddothraki.github.io/assets/chess_card.jpg">
+<meta property="og:url" content="https://dddothraki.github.io/chess/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  :root { --bg:#0b1117; --panel:#101a21; --ink:#e9ecef; --muted:#9aa6ae; --gold:#f2c14e; --red:#e2483b; --green:#57c26a; --blue:#4aa3ff; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:radial-gradient(ellipse at 50% 15%, #15232c 0%, var(--bg) 70%) fixed; color:var(--ink);
+    font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden; overscroll-behavior:none; }
+  .hidden { display:none !important; }
+  button { font:inherit; border:0; cursor:pointer; border-radius:12px; padding:11px 16px; font-weight:800; font-size:16px; color:#111; background:#e9ecef; }
+  button:focus-visible, a:focus-visible { outline:3px solid #6fb7ff; outline-offset:2px; }
+  button:disabled { opacity:.4; cursor:default; }
+  .go { background:var(--gold); box-shadow:0 4px 0 #a17b22; }
+  .go:active:not(:disabled) { transform:translateY(3px); box-shadow:0 1px 0 #a17b22; }
+  .ghost { background:rgba(255,255,255,.07); color:#dfe6ea; border:1px solid rgba(255,255,255,.16); }
+  .sq { min-width:44px; padding-left:10px; padding-right:10px; }
+  .pulse { animation:pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { background:rgba(242,193,78,.35); border-color:var(--gold); } }
+
+  /* ---------- menu screens ---------- */
+  .screen { position:fixed; inset:0; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+  .col { max-width:460px; margin:0 auto; min-height:100%; display:flex; flex-direction:column; gap:12px;
+    padding:calc(20px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom)); }
+  #menu .col { justify-content:center; align-items:stretch; text-align:center; }
+  .brand { font-size:13px; letter-spacing:5px; font-weight:900; color:var(--gold); }
+  h1 { margin:0; font-size:58px; line-height:.95; font-weight:900; letter-spacing:1px; color:#f4f1e8; text-shadow:0 0 26px rgba(242,193,78,.3), 0 4px 0 #000; }
+  .tag { color:#cfd6da; margin:2px 0 8px; line-height:1.4; }
+  .big { font-size:20px; padding:14px 18px; text-align:left; display:flex; flex-direction:column; }
+  .big small { font-size:13px; font-weight:700; opacity:.75; margin-top:2px; }
+  .card { background:#17252f; color:var(--ink); border:1px solid rgba(242,193,78,.28); box-shadow:0 4px 0 #000; }
+  .card:active { transform:translateY(3px); box-shadow:0 1px 0 #000; }
+  .card small { color:var(--muted); opacity:1; }
+  .pieces { font-size:44px; letter-spacing:6px; color:#e8dcc2; text-shadow:0 3px 0 #000; margin-bottom:-4px; }
+  .foot { color:var(--muted); font-size:13px; margin-top:6px; }
+  .foot a { color:var(--muted); }
+  .head { display:flex; align-items:center; gap:10px; position:sticky; top:0; padding:10px 0; background:linear-gradient(var(--bg) 70%, transparent); z-index:2; }
+  .head h2 { margin:0; font-size:24px; }
+  .chap { margin-top:10px; }
+  .chapT { font-weight:900; color:var(--gold); font-size:15px; letter-spacing:.5px; }
+  .chapS { color:var(--muted); font-size:13px; }
+  .item { display:flex; align-items:center; gap:12px; text-align:left; background:#15222b; color:var(--ink); border:1px solid rgba(255,255,255,.08); padding:11px 12px; }
+  .item .num { flex:none; width:34px; height:34px; border-radius:50%; display:grid; place-items:center; background:#0b1117; font-weight:900; color:var(--muted); }
+  .item.done .num { background:var(--green); color:#062b10; }
+  .item.next { border-color:var(--gold); box-shadow:0 0 0 1px var(--gold) inset; }
+  .item .it { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .item small { color:var(--muted); font-weight:600; font-size:12.5px; margin-top:2px; }
+  .stars { color:var(--gold); font-size:18px; letter-spacing:1px; white-space:nowrap; }
+  .stars i, #endStars i { color:#3a4a55; font-style:normal; }
+  .opts { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .opts button { background:#15222b; color:var(--ink); border:1px solid rgba(255,255,255,.12); padding:12px 4px; }
+  .opts button.on { background:var(--gold); color:#111; border-color:var(--gold); }
+  .label { font-size:12px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--muted); margin-top:6px; }
+
+  /* ---------- board + panel ---------- */
+  #game { position:fixed; inset:0; display:grid; grid-template-rows:minmax(0, 56fr) minmax(0, 44fr); }
+  #stage { position:relative; min-height:0; overflow:hidden; }
+  #stage canvas { position:absolute; inset:0; }
+  #view { position:absolute; right:8px; top:calc(8px + env(safe-area-inset-top)); display:flex; flex-direction:column; gap:6px; z-index:3; }
+  #view button { width:42px; height:42px; padding:0; border-radius:11px; background:rgba(11,17,23,.72); color:#fff; border:1px solid rgba(255,255,255,.18); font-size:18px; backdrop-filter:blur(4px); }
+  #view button.on { background:var(--gold); color:#111; }
+  #panel { display:flex; flex-direction:column; min-height:0; background:var(--panel); border-top:1px solid rgba(255,255,255,.08); }
+  .ptop { padding:12px 16px 4px; }
+  #pSub { display:block; font-size:12px; color:var(--muted); font-weight:700; letter-spacing:.3px; }
+  #pTitle { display:block; font-size:19px; font-weight:900; line-height:1.2; margin-top:2px; }
+  #pDots { display:flex; gap:5px; margin-top:8px; flex-wrap:wrap; }
+  #pDots i { width:9px; height:9px; border-radius:50%; background:#26343e; }
+  #pDots i.t { border-radius:2px; }
+  #pDots i.on { background:var(--green); }
+  #pDots i.cur { background:var(--gold); box-shadow:0 0 0 2px rgba(242,193,78,.35); }
+  #pBody { flex:1; min-height:0; overflow-y:auto; padding:6px 16px 10px; line-height:1.5; font-size:15.5px; color:#dfe5e9; }
+  #pBody p { margin:8px 0; }
+  #pBody b { color:#fff; }
+  .task { font-size:16.5px; color:#fff; }
+  .goal { font-weight:900; color:var(--gold); }
+  .small { font-size:13px; color:var(--muted); }
+  .notes { padding-left:0; list-style:none; margin:6px 0; }
+  .notes li { padding:6px 8px; border-radius:8px; margin:3px 0; color:#b9c4ca; font-size:15px; }
+  .notes li.cur { background:rgba(242,193,78,.1); color:#fff; }
+  .notes .mv { font-weight:900; color:var(--gold); margin-right:4px; white-space:nowrap; }
+  #pMsg { margin:0 12px; padding:9px 12px; border-radius:10px; font-size:15px; line-height:1.4; background:rgba(255,255,255,.06); }
+  #pMsg.good { background:rgba(87,194,106,.16); color:#bff0c8; }
+  #pMsg.bad { background:rgba(226,72,59,.18); color:#ffc9c4; }
+  #pMsg.hint { background:rgba(74,163,255,.16); color:#cfe6ff; }
+  #pCtl { display:flex; gap:8px; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); flex-wrap:wrap; justify-content:flex-end; }
+  #pCtl .go { flex:1 1 auto; }
+  .statusRow { display:flex; justify-content:space-between; font-weight:800; margin:10px 0 6px; }
+  #gCount { color:var(--muted); }
+  .moves { display:grid; grid-template-columns:auto 1fr 1fr; gap:2px 10px; font-size:14.5px; max-height:none; }
+  .moves .n { color:var(--muted); }
+  @media (min-aspect-ratio: 1/1) and (min-width: 560px) {
+    #game { grid-template-columns:minmax(0, 1fr) clamp(240px, 42vw, 410px); grid-template-rows:1fr; }
+    #panel { border-top:0; border-left:1px solid rgba(255,255,255,.08); padding-top:env(safe-area-inset-top); }
+    #pBody { font-size:16px; }
+  }
+  @media (max-aspect-ratio: 1/1) { #view { flex-direction:row; } }
+  @media (max-height: 700px) and (max-aspect-ratio: 1/1) { #game { grid-template-rows:minmax(0, 50fr) minmax(0, 50fr); } }
+  /* small phones: compact panel so the text keeps room */
+  @media (max-width: 420px), (max-height: 480px) {
+    .ptop { padding:8px 12px 2px; }
+    #pTitle { font-size:17px; }
+    #pDots { margin-top:5px; }
+    #pBody { padding:4px 12px 8px; font-size:15px; }
+    #pBody p { margin:6px 0; }
+    .task { font-size:15.5px; }
+    #pMsg { margin:0 10px; padding:7px 10px; font-size:14px; }
+    #pCtl { gap:6px; padding:8px 10px calc(8px + env(safe-area-inset-bottom)); }
+    #pCtl button { padding:9px 11px; font-size:14.5px; }
+    #pCtl .sq { min-width:40px; padding-left:8px; padding-right:8px; }
+  }
+  @media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+    #pCtl { gap:5px; }
+    #pCtl button { padding:8px 8px; font-size:14px; }
+    #pCtl .sq { min-width:36px; }
+  }
+
+  /* ---------- flat board (no WebGL) ---------- */
+  .b2d { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); border:6px solid #4a2f1d; border-radius:6px; }
+  .b2d-grid { display:grid; grid-template-columns:repeat(8,1fr); width:100%; height:100%; }
+  .b2d-sq { background:#ecd6ad; position:relative; display:grid; place-items:center; font-size:min(8.5vw, 8.5vh); line-height:1; cursor:pointer; user-select:none; }
+  .b2d-sq.dark { background:#b07d52; }
+  .b2d-sq.w { color:#fff; text-shadow:0 0 2px #000, 0 0 1px #000, 0 2px 2px rgba(0,0,0,.6); }
+  .b2d-sq.bl { color:#1c1714; text-shadow:0 1px 1px rgba(255,255,255,.35); }
+  .b2d-sq.dot::after { content:''; position:absolute; width:28%; height:28%; border-radius:50%; background:rgba(31,77,43,.6); }
+  .b2d-sq.ring::after { content:''; position:absolute; inset:6%; border-radius:50%; border:4px solid rgba(31,77,43,.65); }
+  .b2d-svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  body.flat #vTop, body.flat #vReset { display:none; }
+
+  /* ---------- overlays ---------- */
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.55); display:grid; place-items:center; z-index:20; padding:16px; }
+  .sheet { background:#13202a; border:1px solid rgba(242,193,78,.3); border-radius:18px; padding:20px; max-width:380px; width:100%; max-height:100%; overflow:auto; text-align:center; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+  .sheet h2 { margin:0 0 6px; font-size:24px; }
+  .sheet p { color:#cfd6da; line-height:1.45; margin:8px 0 14px; }
+  #endStars { font-size:40px; color:var(--gold); letter-spacing:4px; }
+  #endBtns { display:flex; flex-direction:column; gap:8px; }
+  #promo .sheet { display:flex; gap:10px; justify-content:center; max-width:330px; }
+  #promo button { font-size:44px; width:64px; height:72px; padding:0; background:#f3e7cf; color:#222; }
+  #promo button.bl { background:#2a2522; color:#f3e7cf; }
+  #loading { position:fixed; inset:0; display:grid; place-items:center; color:var(--muted); font-weight:800; z-index:30; background:var(--bg); }
+</style>
+</head>
+<body>
+<div id="loading">Loading the board…</div>
+
+<div id="menu" class="screen hidden">
+  <div class="col">
+    <div class="pieces" aria-hidden="true">♞♛♚</div>
+    <div class="brand">DDDOTHRAKI</div>
+    <h1>3D-CHESS</h1>
+    <p class="tag">Learn chess step by step: explanations with examples, puzzles to solve, and positions you must win against the computer.</p>
+    <button id="continue" class="go big">▶ Start</button>
+    <button id="goLessons" class="card big">📘 Lessons<small id="mLessons"></small></button>
+    <button id="goChallenges" class="card big">🏆 Challenges<small id="mChallenges"></small></button>
+    <button id="goFree" class="card big">♟️ Play the computer<small id="mFree"></small></button>
+    <button id="install" class="ghost hidden">📲 Install as an app</button>
+    <p class="foot">Coming later: play against a friend with a code.<br><a href="../">More games by DDD Games</a></p>
+  </div>
+</div>
+
+<div id="lessons" class="screen hidden">
+  <div class="col">
+    <div class="head"><button class="ghost sq" data-back="menu" aria-label="Back">←</button><h2>Lessons</h2></div>
+    <div id="lessonList" style="display:flex;flex-direction:column;gap:8px"></div>
+  </div>
+</div>
+
+<div id="challenges" class="screen hidden">
+  <div class="col">
+    <div class="head"><button class="ghost sq" data-back="menu" aria-label="Back">←</button><h2>Challenges</h2></div>
+    <p class="small" style="margin:0">Win from the position against the computer. Fewer moves = more stars. Stuck? Use the hint or undo.</p>
+    <div id="challengeList" style="display:flex;flex-direction:column;gap:8px"></div>
+  </div>
+</div>
+
+<div id="free" class="screen hidden">
+  <div class="col">
+    <div class="head"><button class="ghost sq" data-back="menu" aria-label="Back">←</button><h2>Play the computer</h2></div>
+    <div class="label">Computer</div>
+    <div class="opts" id="levels"><button data-l="easy">Easy</button><button data-l="medium">Medium</button><button data-l="hard">Hard</button></div>
+    <div class="label">You play</div>
+    <div class="opts" id="colors"><button data-c="w">♔ White</button><button data-c="b">♚ Black</button><button data-c="random">🎲 Random</button></div>
+    <button id="freeStart" class="go big" style="margin-top:10px;text-align:center">▶ Start the game</button>
+    <p class="small">Tip: use 💡 Hint when you don't know what to play, and ↶ Undo to take back a mistake. That's how you learn fastest.</p>
+  </div>
+</div>
+
+<div id="game" class="hidden">
+  <div id="stage">
+    <div id="view">
+      <button id="vFlip" title="Turn the board" aria-label="Turn the board">⟲</button>
+      <button id="vTop" title="View from above" aria-label="View from above">⬒</button>
+      <button id="vReset" title="Reset the view" aria-label="Reset the view">⌖</button>
+      <button id="vSound" title="Sound on/off" aria-label="Sound on or off">🔊</button>
+    </div>
+  </div>
+  <div id="panel">
+    <div class="ptop"><span id="pSub"></span><span id="pTitle"></span><div id="pDots"></div></div>
+    <div id="pBody"></div>
+    <div id="pMsg" class="hidden" role="status" aria-live="polite"></div>
+    <div id="pCtl"></div>
+  </div>
+</div>
+
+<div id="promo" class="overlay hidden" role="dialog" aria-label="Choose a piece">
+  <div class="sheet"><button data-t="5" aria-label="Queen">♛</button><button data-t="4" aria-label="Rook">♜</button><button data-t="3" aria-label="Bishop">♝</button><button data-t="2" aria-label="Knight">♞</button></div>
+</div>
+<div id="end" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="endTitle">
+  <div class="sheet"><div id="endStars"></div><h2 id="endTitle"></h2><p id="endText"></p><div id="endBtns"></div></div>
+</div>
+
+<script type="module" src="app.js?v=1"></script>
+<script>
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+</script>
+</body>
+</html>
