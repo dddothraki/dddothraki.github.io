@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>DDD Games: Polder Dash, Ditch Jumper, Stampede, Polder Murder, Polder Escape, Roll &amp; Steal an Egg</title>
-<meta name="description" content="Play Polder Dash, Ditch Jumper, Stampede and the Polder Murder puzzle in your browser, and our Roblox games Polder Escape (co-op horror) and Roll & Steal an Egg on EggMountain. All free.">
+<title>DDD Games: Polder Dash, Ditch Jumper, Stampede, Polder Murder, 3D-Chess, Polder Escape, Roll &amp; Steal an Egg</title>
+<meta name="description" content="Play Polder Dash, Ditch Jumper, Stampede, the Polder Murder puzzle and learn chess with 3D-Chess in your browser, and our Roblox games Polder Escape (co-op horror) and Roll & Steal an Egg on EggMountain. All free.">
 <meta name="theme-color" content="#070b10">
 <meta property="og:title" content="DDD Games: play Polder Dash and Ditch Jumper now">
 <meta property="og:description" content="A haunted runner and a ditch-jumping game in your browser, plus our Roblox games Polder Escape and Roll & Steal an Egg. All free.">
@@ -45,8 +45,8 @@
   .intro h1 span { color: var(--gold); }
   .intro p { color: var(--muted); font-size: 18px; margin: 0; max-width: 620px; }
 
-  /* snel spelen: vier speltegels bovenaan (op de telefoon 2 x 2, zodat je meteen kunt kiezen) */
-  .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 22px 0 0; }
+  /* snel spelen: vijf speltegels bovenaan (op de telefoon 2 x 2 plus een brede, zodat je meteen kunt kiezen) */
+  .quick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 22px 0 0; }
   .tile { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; background: #05080c;
     border: 1px solid var(--line); text-decoration: none; }
   .tile img { width: 100%; height: 100%; object-fit: cover; transition: transform .2s; }
@@ -74,6 +74,7 @@
   .jump .shot img { object-position: center 55%; }
   #stampede .shot img { object-position: center 42%; }   /* the herd sits in the middle of the picture */
   #murder .shot img { object-position: center 12%; }     /* the farm map sits at the top of the picture */
+  #chess .shot img { object-position: center 40%; }      /* the arrows to f7 sit just above the middle */
   .dash p { margin: 0; color: #cfd6da; font-size: 17px; }
   .facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .facts li { font-size: 13px; color: var(--ink); background: rgba(255,255,255,.06); border: 1px solid var(--line); padding: 4px 10px; border-radius: 99px; }
@@ -146,9 +147,10 @@
     .board[data-game="jump"] { order: 5; margin-bottom: 30px; }
     #play > article[data-g="stampede"] { order: 6; margin-bottom: 18px; }
     .board[data-game="stampede"] { order: 7; margin-bottom: 30px; }
-    #play > article[data-g="murder"] { order: 8; margin-bottom: 10px; }
+    #play > article[data-g="murder"] { order: 8; margin-bottom: 18px; }
+    #play > article[data-g="chess"] { order: 9; margin-bottom: 10px; }
     #scores > .label { display: none; }
-    main.wrap > section[aria-labelledby="roblox-title"] { order: 9; }
+    main.wrap > section[aria-labelledby="roblox-title"] { order: 10; }
     .jump .shot img { object-position: center 42%; }
     #murder .shot img { object-position: center 14%; }
     .top li { gap: 7px; padding: 7px 6px; font-size: 15px; }
@@ -168,6 +170,8 @@
     .intro { padding-top: 12px; }
     .intro p { font-size: 16px; }
     .quick { grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+    .quick .tile.wide { grid-column: 1 / -1; aspect-ratio: 8 / 3; }   /* fifth game: one wide tile under the 2 x 2 */
+    .quick .tile.wide img { object-position: center 38% !important; }
     .tile .tn { font-size: 17px; }
   }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .tile img { transition: none; } }
@@ -187,6 +191,7 @@
       <a href="#jump">Ditch Jumper</a>
       <a href="#stampede">Stampede</a>
       <a href="#murder">Polder Murder</a>
+      <a href="#chess">3D-Chess</a>
       <a href="#top-scores">High scores</a>
       <a href="#polder-escape">Polder Escape</a>
       <a href="#roll-and-steal">Roll &amp; Steal</a>
@@ -197,12 +202,13 @@
 <main class="wrap">
   <div class="intro">
     <h1>Spooky Dutch nights &amp; <span>egg heists.</span></h1>
-    <p>Play Polder Dash, Ditch Jumper, Stampede and Polder Murder right here in your browser, then grab your friends for our Roblox games. Everything is free.</p>
+    <p>Play Polder Dash, Ditch Jumper, Stampede and Polder Murder right here in your browser, learn chess with 3D-Chess, then grab your friends for our Roblox games. Everything is free.</p>
     <div class="quick" role="navigation" aria-label="Play a game">
       <a class="tile" href="dash/" aria-label="Play Polder Dash"><img src="assets/dash_shot.jpg" alt="" width="540" height="912" style="object-position: center 75%"><span class="tn">Polder Dash</span><span class="tp" aria-hidden="true">▶ PLAY</span></a>
       <a class="tile" href="jump/" aria-label="Play Ditch Jumper"><img src="assets/jump_shot.jpg" alt="" width="540" height="912" style="object-position: center 50%"><span class="tn">Ditch Jumper</span><span class="tp" aria-hidden="true">▶ PLAY</span></a>
       <a class="tile" href="stampede/" aria-label="Play Stampede"><img src="assets/stampede_shot.jpg?v=2" alt="" width="540" height="912" style="object-position: center 45%"><span class="tn">Stampede</span><span class="tp" aria-hidden="true">▶ PLAY</span></a>
       <a class="tile" href="murder/" aria-label="Play Polder Murder"><img src="assets/murder_shot.jpg" alt="" width="540" height="912" style="object-position: center 10%"><span class="tn">Polder Murder</span><span class="tp" aria-hidden="true">▶ PLAY</span></a>
+      <a class="tile wide" href="chess/" aria-label="Play 3D-Chess"><img src="assets/chess_shot.jpg" alt="" width="540" height="912" style="object-position: center 40%"><span class="tn">3D-Chess</span><span class="tp" aria-hidden="true">▶ PLAY</span></a>
     </div>
   </div>
 
@@ -270,6 +276,22 @@
           <li>📱 Phone &amp; PC</li>
         </ul>
         <a class="btn play" href="murder/">▶ Play Polder Murder</a>
+      </div>
+    </article>
+    <article class="card dash" id="chess" data-g="chess">
+      <div class="shot">
+        <img src="assets/chess_shot.jpg" alt="Dddothraki 3D-Chess: a 3D chess board in the middle of a game, with two red arrows showing how White's knight and bishop both attack the pawn on f7" width="540" height="912" loading="lazy">
+        <span class="badge">New · Learn</span>
+      </div>
+      <div class="body">
+        <h2 id="chess-title">DDDOTHRAKI <span>3D-CHESS</span></h2>
+        <p>Learn chess step by step on a 3D board. Short lessons with examples take you from a good opening to forks, pins and mating combinations, and show you how to defend. Then win the challenges against the computer, or play a full game.</p>
+        <ul class="facts">
+          <li>📘 22 lessons</li>
+          <li>🏆 7 challenges</li>
+          <li>📲 Install as an app</li>
+        </ul>
+        <a class="btn play" href="chess/">▶ Play 3D-Chess</a>
       </div>
     </article>
   </section>
