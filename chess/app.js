@@ -1,8 +1,11 @@
 // Dddothraki 3D-Chess: menus, lessons, challenges and games against the computer.
 import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN } from './rules.js';
-import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js';
+// lessons.js, i18n.js and lang-*.js carry ?v=: steps are matched by number, so they must always be the same version.
+// Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
+import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=2';
+import { t, san, setLang, onLang, applyPage } from './i18n.js?v=2';
 
-const V = '1';
+const V = '2';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -135,25 +138,25 @@ function totalStars() { return Object.values(store.d.ch).reduce((a, b) => a + b,
 
 function renderMenu() {
   const done = LESSONS.filter(l => store.d.lessons[l.id]).length;
-  $('mLessons').textContent = `${LESSONS.length} lessons · ${done} done`;
-  $('mChallenges').textContent = `${CHALLENGES.length} positions to win · ★ ${totalStars()}/${CHALLENGES.length * 3}`;
+  $('mLessons').textContent = t('menuLessons', { n: LESSONS.length, d: done });
+  $('mChallenges').textContent = t('menuChallenges', { n: CHALLENGES.length, s: totalStars(), m: CHALLENGES.length * 3 });
   const f = store.d.free;
-  $('mFree').textContent = f.w + f.l + f.d ? `Won ${f.w} · lost ${f.l} · draw ${f.d}` : 'Easy, medium or hard';
+  $('mFree').textContent = f.w + f.l + f.d ? t('menuFreeStats', f) : t('menuFreeSub');
   const ni = nextLessonIndex();
   const cont = $('continue');
-  if (ni >= 0) { cont.innerHTML = `${ni === 0 ? '▶ Start the first lesson' : '▶ Continue'}<small>${ni + 1}. ${esc(LESSONS[ni].title)}</small>`; cont.onclick = () => openLesson(ni); }
-  else { cont.innerHTML = '🏆 All lessons done!<small>Now win the challenges</small>'; cont.onclick = () => show('challenges'); }
+  if (ni >= 0) { cont.innerHTML = `${esc(t(ni === 0 ? 'startFirst' : 'cont'))}<small>${ni + 1}. ${esc(LESSONS[ni].title)}</small>`; cont.onclick = () => openLesson(ni); }
+  else { cont.innerHTML = `${esc(t('allDone'))}<small>${esc(t('allDoneSub'))}</small>`; cont.onclick = () => show('challenges'); }
 }
 
 function renderLessonList() {
   const ni = nextLessonIndex();
   let h = '';
   for (const c of CHAPTERS) {
-    h += `<div class="chap"><div class="chapT">Chapter ${c.n} · ${esc(c.title)}</div><div class="chapS">${esc(c.sub)}</div></div>`;
+    h += `<div class="chap"><div class="chapT">${esc(t('chapter', { n: c.n, t: c.title }))}</div><div class="chapS">${esc(c.sub)}</div></div>`;
     LESSONS.forEach((l, i) => {
       if (l.ch !== c.n) return;
       const done = store.d.lessons[l.id];
-      h += `<button class="item${done ? ' done' : ''}${i === ni ? ' next' : ''}" data-i="${i}"><span class="num">${done ? '✓' : i + 1}</span><span class="it"><b>${esc(l.title)}</b><small>${i === ni ? 'Up next' : done ? 'Done' : countTries(l)}</small></span></button>`;
+      h += `<button class="item${done ? ' done' : ''}${i === ni ? ' next' : ''}" data-i="${i}"><span class="num">${done ? '✓' : i + 1}</span><span class="it"><b>${esc(l.title)}</b><small>${esc(i === ni ? t('upNext') : done ? t('doneTag') : countTries(l))}</small></span></button>`;
     });
   }
   $('lessonList').innerHTML = h;
@@ -161,7 +164,7 @@ function renderLessonList() {
   const nb = $('lessonList').querySelector('.next');
   if (nb) setTimeout(() => nb.scrollIntoView({ block: 'center' }), 0);
 }
-function countTries(l) { const t = l.steps.filter(s => s.type === 'try').length, e = l.steps.length - t; return `${e} example${e === 1 ? '' : 's'} · ${t} to solve`; }
+function countTries(l) { const n = l.steps.filter(s => s.type === 'try').length; return t('countTries', { e: l.steps.length - n, t: n }); }
 
 function renderChallengeList() {
   let h = '';
@@ -265,7 +268,7 @@ function playSound(pos, m, captured) {
 async function doMove(c, m, speed = 1) {
   const pos = c.pos;
   const captured = !!pos.b[mTo(m)] || ((m >> 20) & 15) === 2;
-  const san = pos.san(m);
+  const moveSan = pos.san(m);
   pos.make(m);
   c.last = m;
   sel = -1;
@@ -273,7 +276,7 @@ async function doMove(c, m, speed = 1) {
   refreshMarks();
   await board.playMove(m, pos, speed);
   refreshMarks();
-  return san;
+  return moveSan;
 }
 
 // =====================================================================================
@@ -288,7 +291,7 @@ function openLesson(i, k = 0) {
 }
 
 function lessonDots(L) { return L.steps.map((s, j) => (j < L.k ? 'on' : j === L.k ? 'cur' : '') + (s.type === 'try' ? ' t' : '')); }
-function lessonSub(L) { return `Lesson ${L.i + 1} · ${CHAPTERS[L.lesson.ch - 1].title}`; }
+function lessonSub(L) { return t('lessonSub', { n: L.i + 1, c: CHAPTERS[L.lesson.ch - 1].title }); }
 function goStep(L, k) { L.k = Math.max(0, Math.min(L.steps.length - 1, k)); runLessonStep(L); }
 
 function runLessonStep(L) {
@@ -309,13 +312,13 @@ function lessonIntro(L) {
   panel({
     title: L.lesson.title, sub: lessonSub(L), dots: lessonDots(L),
     body: L.lesson.intro.map(p => `<p>${fmt(p)}</p>`).join(''),
-    ctl: [{ label: '← Lessons', cls: 'ghost', fn: () => show('lessons') }, { label: 'Start ▶', cls: 'go', fn: () => goStep(L, 1) }],
+    ctl: [{ label: t('bLessons'), cls: 'ghost', fn: () => show('lessons') }, { label: t('bStart'), cls: 'go', fn: () => goStep(L, 1) }],
   });
 }
 
 function lessonShow(L, st) {
   const c = { pos: new Position(st.fen), last: 0, played: 0, canMove: () => false, baseMarks: () => [...stdMarks(c.pos, c.last), ...c.marks], marks: [] };
-  c.onBlockedClick = () => msg('This is an example. Press **Next move** to see what happens.');
+  c.onBlockedClick = () => msg(t('exBlocked'));
   setCtrl(c);
   board.sync(c.pos); board.setSide(st.side || (c.pos.turn === WHITE ? 'w' : 'b'));
   const setDecor = () => {
@@ -332,7 +335,7 @@ function lessonShow(L, st) {
       for (let j = 0; j < c.played; j++) {
         const it = st.line[j];
         const num = p.full + (p.turn === BLACK ? '...' : '.');
-        h += `<li class="${j === c.played - 1 ? 'cur' : ''}"><span class="mv">${num} ${esc(it.m)}</span> ${fmt(it.t || '')}</li>`;
+        h += `<li class="${j === c.played - 1 ? 'cur' : ''}"><span class="mv">${num} ${esc(san(it.m))}</span> ${fmt(it.t || '')}</li>`;
         p.make(p.parse(it.m));
       }
       h += '</ol>';
@@ -343,11 +346,11 @@ function lessonShow(L, st) {
   const draw = () => {
     const end = c.played >= st.line.length;
     panel({
-      title: L.lesson.title, sub: `Example · ${lessonSub(L)}`, dots: lessonDots(L), body: notes(),
+      title: L.lesson.title, sub: t('exampleSub', { s: lessonSub(L) }), dots: lessonDots(L), body: notes(),
       ctl: [
         { label: '◀', cls: 'ghost sq', fn: () => back(), disabled: c.played === 0 && L.k === 0 },
         { label: '↺', cls: 'ghost sq', fn: () => replay(), disabled: c.played === 0 },
-        end ? { label: 'Continue ▶', cls: 'go', fn: () => goStep(L, L.k + 1) } : { label: c.played ? 'Next move ▶' : 'Show me ▶', cls: 'go', id: 'nextMove', fn: () => next() },
+        end ? { label: t('bContinue'), cls: 'go', fn: () => goStep(L, L.k + 1) } : { label: t(c.played ? 'bNextMove' : 'bShowMe'), cls: 'go', id: 'nextMove', fn: () => next() },
       ],
     });
     const cur = $('pBody').querySelector('li.cur');
@@ -387,23 +390,23 @@ function lessonTry(L, st) {
     baseMarks: () => [...stdMarks(c.pos, c.last), ...c.extra],
     extra: [],
   };
-  c.onBlockedClick = () => { if (c.solved) msg('Solved! Press **Next** to continue.', 'good'); };
+  c.onBlockedClick = () => { if (c.solved) msg(t('solvedBlocked'), 'good'); };
   setCtrl(c);
   board.sync(c.pos); board.setSide(side);
   refreshMarks();
   const total = st.line.length;
   const userMovesNeeded = Math.ceil(total / 2);
-  const taskLine = st.mateIn ? `<p class="goal">🎯 Mate in ${st.mateIn}</p>` : '';
+  const taskLine = st.mateIn ? `<p class="goal">${esc(t('mateIn', { n: st.mateIn }))}</p>` : '';
   const draw = () => {
     panel({
-      title: L.lesson.title, sub: `Your turn · ${lessonSub(L)}`, dots: lessonDots(L),
-      body: `${taskLine}<p class="task">${fmt(st.task)}</p><p class="small">${/you play/i.test(st.task) ? '' : `You play ${side === 'w' ? 'White' : 'Black'}. `}Tap a piece, then tap where it should go.</p>`,
+      title: L.lesson.title, sub: t('yourTurnSub', { s: lessonSub(L) }), dots: lessonDots(L),
+      body: `${taskLine}<p class="task">${fmt(st.task)}</p><p class="small">${esc((st.saysSide ? '' : t('youPlay', { c: t(side === 'w' ? 'whiteL' : 'blackL') })) + t('tapHow'))}</p>`,
       ctl: ctlButtons(),
     });
   };
   const ctlButtons = () => c.solved
-    ? [{ label: '◀', cls: 'ghost sq', fn: () => goStep(L, L.k - 1) }, { label: '↺ Again', cls: 'ghost', fn: () => runLessonStep(L) }, { label: 'Next ▶', cls: 'go', id: 'nextBtn', fn: () => goStep(L, L.k + 1) }]
-    : [{ label: '◀', cls: 'ghost sq', fn: () => goStep(L, L.k - 1) }, { label: '💡 Hint', cls: 'ghost', id: 'hintBtn', fn: () => hint() }, { label: 'Solution', cls: 'ghost', fn: () => showSolution() }, { label: 'Skip ▶', cls: 'ghost', fn: () => goStep(L, L.k + 1) }];
+    ? [{ label: '◀', cls: 'ghost sq', fn: () => goStep(L, L.k - 1) }, { label: t('bAgain'), cls: 'ghost', fn: () => runLessonStep(L) }, { label: t('bNext'), cls: 'go', id: 'nextBtn', fn: () => goStep(L, L.k + 1) }]
+    : [{ label: '◀', cls: 'ghost sq', fn: () => goStep(L, L.k - 1) }, { label: t('bHint'), cls: 'ghost', id: 'hintBtn', fn: () => hint() }, { label: t('bSolution'), cls: 'ghost', fn: () => showSolution() }, { label: t('bSkip'), cls: 'ghost', fn: () => goStep(L, L.k + 1) }];
 
   const solved = text => {
     c.solved = true; c.busy = false;
@@ -411,7 +414,7 @@ function lessonTry(L, st) {
     board.setArrows([]);
     sound.good();
     setCtl(ctlButtons());
-    msg(`✅ ${text || st.done || 'Well done!'}`, 'good');
+    msg(`✅ ${text || st.done || t('wellDone')}`, 'good');
     refreshMarks();
   };
   const reject = async (m, text) => {
@@ -464,11 +467,11 @@ function lessonTry(L, st) {
 
   c.userMove = async m => {
     if (c.busy) return;
-    const san = c.pos.san(m);
+    const mySan = c.pos.san(m);
     const expected = !c.off ? st.line[c.idx] : null;
     msg('');
     // 1. the scripted move
-    if (expected && strip(san) === strip(expected)) {
+    if (expected && strip(mySan) === strip(expected)) {
       if (!(await accept(m, true))) return;
       if (c.idx >= total) return solved();
       // scripted reply
@@ -478,19 +481,19 @@ function lessonTry(L, st) {
       if (ctrl !== c) return;
       c.idx++;
       if (c.idx >= total) return solved();
-      msg('Good! Keep going.', 'good');
+      msg(t('keepGoing'), 'good');
       return;
     }
     // 2. any mate is fine
     const test = c.pos.clone(); test.make(m);
     const status = test.status();
     if ((st.anyMate || st.mateIn) && status.kind === 'mate') { if (await accept(m, false)) solved(); return; }
-    if (status.kind === 'stalemate') return reject(m, `That's **stalemate**: ${userTurn === WHITE ? 'Black' : 'White'} has no move but is not in check. A draw! Try again.`);
+    if (status.kind === 'stalemate') return reject(m, t('stalemate', { c: t(userTurn === WHITE ? 'black' : 'white') }));
     // 3. mate in N: does the move still force mate in time?
     if (st.mateIn) {
       const left = st.mateIn - c.userMoves - 1;
-      if (left <= 0) return reject(m, 'That is not checkmate. Try again!');
-      c.busy = true; msg('Checking…');
+      if (left <= 0) return reject(m, t('notMate'));
+      c.busy = true; msg(t('checking'));
       // a node limit instead of a time limit, so a slow phone gets the same answer
       const r = await ai.ask('think', st.fen, [...c.moves, c.pos.uci(m)], { maxDepth: 2 * left + 1, timeMs: 20000, nodeLimit: 3000000 });
       if (ctrl !== c) return;
@@ -499,17 +502,17 @@ function lessonTry(L, st) {
         if (!(await accept(m, false))) return;
         await opponent(c.pos.parse(r.move));
         if (ctrl !== c) return;
-        msg('Good! Keep going.', 'good');
+        msg(t('keepGoing'), 'good');
         return;
       }
-      return reject(m, `That does not force mate in ${st.mateIn}. Try again!`);
+      return reject(m, t('noForce', { n: st.mateIn }));
     }
     // 4. an accepted alternative
-    const alt = c.idx === 0 && st.also && Object.keys(st.also).find(k => strip(k) === strip(san));
+    const alt = c.idx === 0 && st.also && Object.keys(st.also).find(k => strip(k) === strip(mySan));
     if (alt) { if (await accept(m, false)) solved(st.also[alt]); return; }
     // 5. any good move (checked by the computer)
     if (st.good) {
-      c.busy = true; msg('Checking your move…');
+      c.busy = true; msg(t('checkingMove'));
       const r = await ai.ask('judge', st.fen, c.moves, { depth: 4 });
       if (ctrl !== c) return;
       c.busy = false; msg('');
@@ -518,14 +521,14 @@ function lessonTry(L, st) {
       if (mine && mine.score >= best - st.good) {
         const want = c.off ? null : st.line[c.idx];
         if (!(await accept(m, false))) return;
-        if (c.userMoves >= userMovesNeeded) return solved(want ? `Good move, that works too! The move we had in mind: **${want}**.` : 'Well played: good moves all the way!');
+        if (c.userMoves >= userMovesNeeded) return solved(want ? t('altSolved', { m: san(want) }) : t('altAllGood'));
         if (!(await reply())) return;
-        msg(`Good move, that works too! Keep going.`, 'good');
+        msg(t('altKeep'), 'good');
         return;
       }
-      return reject(m, 'Not good enough: that move doesn\'t solve the problem. Try again!');
+      return reject(m, t('notGood'));
     }
-    reject(m, c.wrong >= 1 ? 'Not this one. Try the **💡 Hint**!' : 'Not quite. Try again!');
+    reject(m, t(c.wrong >= 1 ? 'tryHint' : 'notQuite'));
   };
 
   const hint = async () => {
@@ -534,7 +537,7 @@ function lessonTry(L, st) {
     let mv = 0;
     if (!c.off && st.line[c.idx]) mv = c.pos.parse(st.line[c.idx]);
     else {
-      c.busy = true; msg('Thinking…');
+      c.busy = true; msg(t('thinking'));
       const left = (st.mateIn || 3) - c.userMoves;
       const r = await ai.ask('think', st.fen, c.moves, { maxDepth: 2 * left + 1, timeMs: 2500 });
       c.busy = false;
@@ -545,11 +548,11 @@ function lessonTry(L, st) {
     c.hint++;
     if (c.hint === 1) {
       c.extra = [{ sq: mFrom(mv), kind: 'hint' }];
-      msg(`💡 ${st.hint && c.idx === 0 ? st.hint : 'Look at the highlighted piece.'}`, 'hint');
+      msg(`💡 ${st.hint && c.idx === 0 ? st.hint : t('hintPiece')}`, 'hint');
     } else {
       board.setArrows([{ from: mFrom(mv), to: mTo(mv), color: 'b' }]);
       c.extra = [{ sq: mFrom(mv), kind: 'hint' }];
-      msg('💡 Play the move of the blue arrow.', 'hint');
+      msg(t('hintArrow'), 'hint');
     }
     refreshMarks();
   };
@@ -559,7 +562,7 @@ function lessonTry(L, st) {
     c.busy = true; c.shown = true;
     c.pos = new Position(st.fen); c.last = 0; c.extra = []; c.idx = 0; c.moves = []; c.off = false;
     board.sync(c.pos); board.setArrows([]); refreshMarks();
-    msg('Watch the solution…', 'hint');
+    msg(t('watch'), 'hint');
     await sleep(500);
     for (const s of st.line) {
       if (ctrl !== c) return;
@@ -570,7 +573,7 @@ function lessonTry(L, st) {
     if (ctrl !== c) return;
     c.solved = true; c.busy = false;
     setCtl(ctlButtons());
-    msg(`That was the solution. ${st.done || ''} Press **↺ Again** to try it yourself.`, 'hint');
+    msg(t('solShown', { done: st.done || '' }), 'hint');
   };
   c.keyNext = () => { if (c.solved) goStep(L, L.k + 1); };
   draw();
@@ -585,13 +588,13 @@ function lessonDone(L) {
   const next = LESSONS[L.i + 1];
   const ch = CHALLENGES.find(c => c.lesson === L.lesson.id);
   panel({
-    title: 'Lesson complete! 🎉', sub: lessonSub(L), dots: lessonDots(L),
-    body: `<p>You finished <b>${esc(L.lesson.title)}</b>.</p>` + (ch ? `<p>Practise it for real: the challenge <b>${esc(ch.title)}</b> lets you play it out against the computer.</p>` : '')
-      + (next ? `<p class="small">Next: ${esc(next.title)}</p>` : '<p>That was the last lesson. You are ready for the challenges!</p>'),
+    title: t('lessonComplete'), sub: lessonSub(L), dots: lessonDots(L),
+    body: `<p>${t('finished', { t: esc(L.lesson.title) })}</p>` + (ch ? `<p>${t('practise', { t: esc(ch.title) })}</p>` : '')
+      + (next ? `<p class="small">${esc(t('nextLesson', { t: next.title }))}</p>` : `<p>${esc(t('lastLesson'))}</p>`),
     ctl: [
-      { label: '← Lessons', cls: 'ghost', fn: () => show('lessons') },
-      ch ? { label: '🏆 Challenge', cls: 'ghost', fn: () => openChallenge(CHALLENGES.indexOf(ch)) } : null,
-      next ? { label: 'Next lesson ▶', cls: 'go', fn: () => openLesson(L.i + 1) } : { label: '🏆 Challenges', cls: 'go', fn: () => show('challenges') },
+      { label: t('bLessons'), cls: 'ghost', fn: () => show('lessons') },
+      ch ? { label: t('bChallenge'), cls: 'ghost', fn: () => openChallenge(CHALLENGES.indexOf(ch)) } : null,
+      next ? { label: t('bNextLesson'), cls: 'go', fn: () => openLesson(L.i + 1) } : { label: t('bChallenges'), cls: 'go', fn: () => show('challenges') },
     ],
   });
 }
@@ -609,7 +612,7 @@ function openFree(level, color) {
   const side = color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
   put('level', level); put('color', color);
   show('game');
-  startGame({ kind: 'free', level, color, fen: START_FEN, side, aiOpts: LEVELS[level].ai, title: `Game · ${LEVELS[level].label}` });
+  startGame({ kind: 'free', level, color, fen: START_FEN, side, aiOpts: LEVELS[level].ai, title: t('gameTitle', { l: LEVELS[level].label }) });
 }
 
 function startGame(cfg) {
@@ -619,7 +622,7 @@ function startGame(cfg) {
     canMove: () => !c.over && !c.thinking && !c.animating && c.pos.turn === userTurn,
     baseMarks: () => [...stdMarks(c.pos, c.last), ...c.extra], extra: [],
   };
-  c.onBlockedClick = () => { if (c.thinking) msg('Wait, the computer is thinking…'); };
+  c.onBlockedClick = () => { if (c.thinking) msg(t('waitThinking')); };
   setCtrl(c);
   board.finish(); board.sync(c.pos); board.setArrows([]); board.setSide(cfg.side);
   refreshMarks();
@@ -627,40 +630,40 @@ function startGame(cfg) {
   const myMoves = () => { let n = 0; for (let j = 0; j < c.sans.length; j++) { const whiteMove = (j + c.firstTurn) % 2 === 0; if (whiteMove === (userTurn === WHITE)) n++; } return n; };
 
   const moveList = () => {
-    if (!c.sans.length) return '<p class="small">No moves yet.</p>';
+    if (!c.sans.length) return `<p class="small">${esc(t('noMoves'))}</p>`;
     let h = '<div class="moves">', num = new Position(cfg.fen).full, j = 0;
-    if (c.firstTurn === 1) { h += `<span class="n">${num}.</span><span>…</span><span>${esc(c.sans[0])}</span>`; j = 1; num++; }
-    for (; j < c.sans.length; j += 2, num++) h += `<span class="n">${num}.</span><span>${esc(c.sans[j])}</span><span>${c.sans[j + 1] ? esc(c.sans[j + 1]) : ''}</span>`;
+    if (c.firstTurn === 1) { h += `<span class="n">${num}.</span><span>…</span><span>${esc(san(c.sans[0]))}</span>`; j = 1; num++; }
+    for (; j < c.sans.length; j += 2, num++) h += `<span class="n">${num}.</span><span>${esc(san(c.sans[j]))}</span><span>${c.sans[j + 1] ? esc(san(c.sans[j + 1])) : ''}</span>`;
     return h + '</div>';
   };
   const starsLine = () => {
     if (cfg.kind !== 'challenge') return '';
     const s = cfg.ch.stars, best = store.d.ch[cfg.ch.id] || 0;
-    return `<p class="small">★★★ win in ${s[0]} moves or less · ★★ in ${s[1]} · ★ any win${best ? ` · your best: ${'★'.repeat(best)}` : ''}</p>`;
+    return `<p class="small">${esc(t('starsLine', { a: s[0], b: s[1] }) + (best ? t('yourBest', { s: '★'.repeat(best) }) : ''))}</p>`;
   };
   const draw = () => {
-    const goal = cfg.kind === 'challenge' ? `<p class="task">${fmt(cfg.ch.text)}</p>${starsLine()}` : `<p class="task">A full game against the computer (${LEVELS[cfg.level].label.toLowerCase()}). You play ${cfg.side === 'w' ? 'White' : 'Black'}.</p>`;
+    const col = t(cfg.side === 'w' ? 'whiteL' : 'blackL');
+    const goal = cfg.kind === 'challenge' ? `<p class="task">${fmt(cfg.ch.text)}</p>${starsLine()}` : `<p class="task">${esc(t('freeGoal', { l: LEVELS[cfg.level].label.toLowerCase(), c: col }))}</p>`;
     panel({
-      title: cfg.title, sub: cfg.kind === 'challenge' ? `Challenge ${cfg.i + 1} of ${CHALLENGES.length} · you play ${cfg.side === 'w' ? 'White' : 'Black'}` : 'Free game',
+      title: cfg.kind === 'challenge' ? cfg.ch.title : t('gameTitle', { l: LEVELS[cfg.level].label }), sub: cfg.kind === 'challenge' ? t('chSub', { n: cfg.i + 1, m: CHALLENGES.length, c: col }) : t('freeSub'),
       body: `${goal}<div class="statusRow"><span id="gStatus"></span><span id="gCount"></span></div><div id="gMoves">${moveList()}</div>`,
       ctl: [
         { label: '←', cls: 'ghost sq', fn: () => show(cfg.kind === 'challenge' ? 'challenges' : 'free') },
-        { label: '💡 Hint', cls: 'ghost', id: 'hintBtn', fn: () => hint() },
-        { label: '↶ Undo', cls: 'ghost', id: 'undoBtn', fn: () => undo() },
-        { label: '↺ Restart', cls: 'ghost', fn: () => startGame(cfg) },
+        { label: t('bHint'), cls: 'ghost', id: 'hintBtn', fn: () => hint() },
+        { label: t('bUndo'), cls: 'ghost', id: 'undoBtn', fn: () => undo() },
+        { label: t('bRestart'), cls: 'ghost', fn: () => startGame(cfg) },
       ],
     });
     status();
   };
   const status = () => {
     const s = $('gStatus'); if (!s) return;
-    let t;
-    if (c.over) t = 'Game over';
-    else if (c.thinking) t = '🤔 Computer is thinking…';
-    else if (c.pos.turn === userTurn) t = c.pos.inCheck() ? '⚠️ Check! Your move' : '♟ Your move';
-    else t = '…';
-    s.textContent = t;
-    $('gCount').textContent = `Moves: ${myMoves()}`;
+    let k = '';
+    if (c.over) k = 'sOver';
+    else if (c.thinking) k = 'sThinking';
+    else if (c.pos.turn === userTurn) k = c.pos.inCheck() ? 'sCheck' : 'sYour';
+    s.textContent = k ? t(k) : '…';
+    $('gCount').textContent = t('sMoves', { n: myMoves() });
     $('gMoves').innerHTML = moveList();
     const pb = $('pBody'); if (c.sans.length) pb.scrollTop = pb.scrollHeight;
     if ($('undoBtn')) $('undoBtn').disabled = !c.moves.length;
@@ -706,7 +709,7 @@ function startGame(cfg) {
   const hint = async () => {
     if (!c.canMove()) return;
     const tok = c.token;
-    msg('💡 Thinking about a good move…', 'hint');
+    msg(t('hintThinking'), 'hint');
     c.thinking = true; status();
     const r = await ai.ask('think', cfg.fen, c.moves, { timeMs: 900 });
     c.thinking = false;
@@ -716,7 +719,7 @@ function startGame(cfg) {
     const m = c.pos.parse(r.move);
     c.hints++;
     board.setArrows([{ from: mFrom(m), to: mTo(m), color: 'b' }]);
-    msg(`💡 Try ${c.pos.san(m)} (blue arrow).${r.mate && r.mate > 0 ? ` Mate in ${r.mate}!` : ''}`, 'hint');
+    msg(t('hintTry', { m: san(c.pos.san(m)) }) + (r.mate && r.mate > 0 ? t('hintMate', { n: r.mate }) : ''), 'hint');
   };
   const undo = () => {
     if (!c.moves.length) return;
@@ -741,28 +744,28 @@ function startGame(cfg) {
     c.over = true; c.thinking = false; status();
     const won = st.kind === 'mate' && st.winner === cfg.side;
     const lost = st.kind === 'mate' && !won;
-    const why = { stalemate: 'Stalemate: no legal move, but not in check.', repetition: 'The same position came back three times.', fifty: '50 moves without a capture or pawn move.', material: 'Not enough pieces left to checkmate.' }[st.kind] || '';
+    const why = { stalemate: t('whyStalemate'), repetition: t('whyRepetition'), fifty: t('whyFifty'), material: t('whyMaterial') }[st.kind] || '';
     let title, text, stars = 0;
     const n = myMoves();
     if (won) {
       sound.win();
-      title = 'Checkmate! You won 🎉';
+      title = t('won');
       if (cfg.kind === 'challenge') {
         const s = cfg.ch.stars;
         stars = n <= s[0] ? 3 : n <= s[1] ? 2 : 1;
         const prev = store.d.ch[cfg.ch.id] || 0;
         if (stars > prev) { store.d.ch[cfg.ch.id] = stars; }
-        text = `You needed ${n} moves.${c.hints ? ` (${c.hints} hint${c.hints > 1 ? 's' : ''})` : ''}` + (stars < 3 ? ` For ★★★: ${s[0]} moves or less.` : ' Perfect!');
-      } else { if (!c.counted) store.d.free.w++; text = `You beat the computer (${LEVELS[cfg.level].label.toLowerCase()}) in ${n} moves.`; }
+        text = t('needed', { n }) + (c.hints ? t('hintsUsed', { n: c.hints }) : '') + (stars < 3 ? t('forThree', { n: s[0] }) : t('perfect'));
+      } else { if (!c.counted) store.d.free.w++; text = t('beatComputer', { l: LEVELS[cfg.level].label.toLowerCase(), n }); }
     } else if (lost) {
       sound.bad();
-      title = 'Checkmate… you lost';
-      text = 'Use ↶ Undo to go back and find a better move, or try again.';
+      title = t('lost');
+      text = t('lostText');
       if (cfg.kind === 'free' && !c.counted) store.d.free.l++;
     } else {
       sound.bad();
-      title = 'Draw';
-      text = `${why} ${cfg.kind === 'challenge' ? 'You have to win this one. Try again!' : ''}`;
+      title = t('draw');
+      text = `${why} ${cfg.kind === 'challenge' ? t('mustWin') : ''}`;
       if (cfg.kind === 'free' && !c.counted) store.d.free.d++;
     }
     c.counted = true;   // a game counts once in the statistics, also after undo
@@ -771,11 +774,11 @@ function startGame(cfg) {
     endDialog({
       title, text, stars: won && cfg.kind === 'challenge' ? stars : -1,
       buttons: [
-        won && nextCh ? { label: 'Next challenge ▶', cls: 'go', fn: () => openChallenge(cfg.i + 1) } : null,
-        { label: won ? '↺ Play again' : '↺ Try again', cls: won && nextCh ? 'ghost' : 'go', fn: () => startGame(cfg) },
-        !won ? { label: '↶ Undo last move', cls: 'ghost', fn: () => undo() } : null,
-        { label: 'Look at the board', cls: 'ghost', fn: () => closeOverlays() },
-        { label: '☰ Menu', cls: 'ghost', fn: () => show('menu') },
+        won && nextCh ? { label: t('bNextCh'), cls: 'go', fn: () => openChallenge(cfg.i + 1) } : null,
+        { label: t(won ? 'bPlayAgain' : 'bTryAgain'), cls: won && nextCh ? 'ghost' : 'go', fn: () => startGame(cfg) },
+        !won ? { label: t('bUndoLast'), cls: 'ghost', fn: () => undo() } : null,
+        { label: t('bLook'), cls: 'ghost', fn: () => closeOverlays() },
+        { label: t('bMenu'), cls: 'ghost', fn: () => show('menu') },
       ],
     });
   };
@@ -812,7 +815,22 @@ function setupFree() {
 }
 
 // ---------- start ----------
+// screen-reader names for the board, in the chosen language
+function boardLabels() {
+  if (!board) return;
+  if (board.renderer) board.renderer.domElement.setAttribute('aria-label', t('boardAria'));
+  board.label = (sq, code) => t('sqLabel', { sq: sqName(sq), c: t(code & 8 ? 'colB' : 'colW'), p: t('p' + (code & 7)) });
+}
+
 async function init() {
+  applyPage();
+  for (const b of document.querySelectorAll('[data-lang]')) b.onclick = () => setLang(b.dataset.lang);
+  onLang(() => {
+    boardLabels();
+    if (!$('menu').classList.contains('hidden')) renderMenu();
+    if (!$('lessons').classList.contains('hidden')) renderLessonList();
+    if (!$('challenges').classList.contains('hidden')) renderChallengeList();
+  });
   $('goLessons').onclick = () => show('lessons');
   $('goChallenges').onclick = () => show('challenges');
   $('goFree').onclick = () => show('free');
@@ -838,6 +856,7 @@ async function init() {
   window.addEventListener('appinstalled', () => $('install').classList.add('hidden'));
 
   await makeBoard();
+  boardLabels();
   $('loading').classList.add('hidden');
   show('menu');
   const sync0 = new Position(); board.sync(sync0);

@@ -48,7 +48,8 @@ export class Board2D {
     for (const c of this.cells) {
       const code = this.pos ? this.pos.b[c._sq] : 0;
       c.textContent = code ? GLYPH[code & 7] : '';
-      c.setAttribute('aria-label', 'abcdefgh'[c._sq & 7] + ((c._sq >> 4) + 1) + (code ? ` ${code & 8 ? 'black' : 'white'} ${NAME[code & 7]}` : ''));
+      const sqn = 'abcdefgh'[c._sq & 7] + ((c._sq >> 4) + 1);
+      c.setAttribute('aria-label', !code ? sqn : this.label ? this.label(c._sq, code) : `${sqn} ${code & 8 ? 'black' : 'white'} ${NAME[code & 7]}`);
       c.classList.toggle('w', !!code && !(code & 8));
       c.classList.toggle('bl', !!code && !!(code & 8));
       const k = kinds.get(c._sq) || [];

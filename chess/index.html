@@ -36,6 +36,9 @@
   .col { max-width:460px; margin:0 auto; min-height:100%; display:flex; flex-direction:column; gap:12px;
     padding:calc(20px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom)); }
   #menu .col { justify-content:center; align-items:stretch; text-align:center; }
+  .langs { display:flex; gap:4px; padding:3px; border-radius:11px; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.1); align-self:flex-end; }
+  .langs button { font-size:13px; font-weight:900; letter-spacing:.5px; padding:7px 11px; border-radius:8px; background:transparent; color:#cfd6da; min-width:44px; box-shadow:none; }
+  .langs button.on { background:var(--gold); color:#111; }
   .brand { font-size:13px; letter-spacing:5px; font-weight:900; color:var(--gold); }
   h1 { margin:0; font-size:58px; line-height:.95; font-weight:900; letter-spacing:1px; color:#f4f1e8; text-shadow:0 0 26px rgba(242,193,78,.3), 0 4px 0 #000; }
   .tag { color:#cfd6da; margin:2px 0 8px; line-height:1.4; }
@@ -122,8 +125,9 @@
     #pCtl .sq { min-width:40px; padding-left:8px; padding-right:8px; }
   }
   @media (max-height: 480px) and (min-aspect-ratio: 1/1) {
-    #pCtl { gap:5px; }
-    #pCtl button { padding:8px 8px; font-size:14px; }
+    #game { grid-template-columns:minmax(0, 1fr) clamp(240px, 46vw, 410px); }
+    #pCtl { gap:4px; }
+    #pCtl button { padding:8px 6px; font-size:14px; }
     #pCtl .sq { min-width:36px; }
   }
 
@@ -153,57 +157,58 @@
 </style>
 </head>
 <body>
-<div id="loading">Loading the board…</div>
+<div id="loading" data-i18n="loading">Loading the board…</div>
 
 <div id="menu" class="screen hidden">
   <div class="col">
+    <div class="langs" role="group" data-i18n-aria="aLang" aria-label="Language"><button data-lang="en" lang="en" aria-label="English">EN</button><button data-lang="nl" lang="nl" aria-label="Nederlands">NL</button><button data-lang="de" lang="de" aria-label="Deutsch">DE</button></div>
     <div class="pieces" aria-hidden="true">♞♛♚</div>
     <div class="brand">DDDOTHRAKI</div>
     <h1>3D-CHESS</h1>
-    <p class="tag">Learn chess step by step: explanations with examples, puzzles to solve, and positions you must win against the computer.</p>
+    <p class="tag" data-i18n="tag">Learn chess step by step: explanations with examples, puzzles to solve, and positions you must win against the computer.</p>
     <button id="continue" class="go big">▶ Start</button>
-    <button id="goLessons" class="card big">📘 Lessons<small id="mLessons"></small></button>
-    <button id="goChallenges" class="card big">🏆 Challenges<small id="mChallenges"></small></button>
-    <button id="goFree" class="card big">♟️ Play the computer<small id="mFree"></small></button>
-    <button id="install" class="ghost hidden">📲 Install as an app</button>
-    <p class="foot">Coming later: play against a friend with a code.<br><a href="../">More games by DDD Games</a></p>
+    <button id="goLessons" class="card big"><span data-i18n="mLessons">📘 Lessons</span><small id="mLessons"></small></button>
+    <button id="goChallenges" class="card big"><span data-i18n="mChallenges">🏆 Challenges</span><small id="mChallenges"></small></button>
+    <button id="goFree" class="card big"><span data-i18n="mFree">♟️ Play the computer</span><small id="mFree"></small></button>
+    <button id="install" class="ghost hidden" data-i18n="install">📲 Install as an app</button>
+    <p class="foot"><span data-i18n="foot">Coming later: play against a friend with a code.</span><br><a href="../" data-i18n="more">More games by DDD Games</a></p>
   </div>
 </div>
 
 <div id="lessons" class="screen hidden">
   <div class="col">
-    <div class="head"><button class="ghost sq" data-back="menu" aria-label="Back">←</button><h2>Lessons</h2></div>
+    <div class="head"><button class="ghost sq" data-back="menu" data-i18n-aria="aBack" aria-label="Back">←</button><h2 data-i18n="hLessons">Lessons</h2></div>
     <div id="lessonList" style="display:flex;flex-direction:column;gap:8px"></div>
   </div>
 </div>
 
 <div id="challenges" class="screen hidden">
   <div class="col">
-    <div class="head"><button class="ghost sq" data-back="menu" aria-label="Back">←</button><h2>Challenges</h2></div>
-    <p class="small" style="margin:0">Win from the position against the computer. Fewer moves = more stars. Stuck? Use the hint or undo.</p>
+    <div class="head"><button class="ghost sq" data-back="menu" data-i18n-aria="aBack" aria-label="Back">←</button><h2 data-i18n="hChallenges">Challenges</h2></div>
+    <p class="small" style="margin:0" data-i18n="chIntro">Win from the position against the computer. Fewer moves = more stars. Stuck? Use the hint or undo.</p>
     <div id="challengeList" style="display:flex;flex-direction:column;gap:8px"></div>
   </div>
 </div>
 
 <div id="free" class="screen hidden">
   <div class="col">
-    <div class="head"><button class="ghost sq" data-back="menu" aria-label="Back">←</button><h2>Play the computer</h2></div>
-    <div class="label">Computer</div>
-    <div class="opts" id="levels"><button data-l="easy">Easy</button><button data-l="medium">Medium</button><button data-l="hard">Hard</button></div>
-    <div class="label">You play</div>
-    <div class="opts" id="colors"><button data-c="w">♔ White</button><button data-c="b">♚ Black</button><button data-c="random">🎲 Random</button></div>
-    <button id="freeStart" class="go big" style="margin-top:10px;text-align:center">▶ Start the game</button>
-    <p class="small">Tip: use 💡 Hint when you don't know what to play, and ↶ Undo to take back a mistake. That's how you learn fastest.</p>
+    <div class="head"><button class="ghost sq" data-back="menu" data-i18n-aria="aBack" aria-label="Back">←</button><h2 data-i18n="hFree">Play the computer</h2></div>
+    <div class="label" data-i18n="lComputer">Computer</div>
+    <div class="opts" id="levels"><button data-l="easy" data-i18n="easy">Easy</button><button data-l="medium" data-i18n="medium">Medium</button><button data-l="hard" data-i18n="hard">Hard</button></div>
+    <div class="label" data-i18n="lYouPlay">You play</div>
+    <div class="opts" id="colors"><button data-c="w" data-i18n="cWhite">♔ White</button><button data-c="b" data-i18n="cBlack">♚ Black</button><button data-c="random" data-i18n="cRandom">🎲 Random</button></div>
+    <button id="freeStart" class="go big" style="margin-top:10px;text-align:center" data-i18n="freeStart">▶ Start the game</button>
+    <p class="small" data-i18n="freeTip">Tip: use 💡 Hint when you don't know what to play, and ↶ Undo to take back a mistake. That's how you learn fastest.</p>
   </div>
 </div>
 
 <div id="game" class="hidden">
   <div id="stage">
     <div id="view">
-      <button id="vFlip" title="Turn the board" aria-label="Turn the board">⟲</button>
-      <button id="vTop" title="View from above" aria-label="View from above">⬒</button>
-      <button id="vReset" title="Reset the view" aria-label="Reset the view">⌖</button>
-      <button id="vSound" title="Sound on/off" aria-label="Sound on or off">🔊</button>
+      <button id="vFlip" title="Turn the board" data-i18n-aria="vFlip" aria-label="Turn the board">⟲</button>
+      <button id="vTop" title="View from above" data-i18n-aria="vTop" aria-label="View from above">⬒</button>
+      <button id="vReset" title="Reset the view" data-i18n-aria="vReset" aria-label="Reset the view">⌖</button>
+      <button id="vSound" title="Sound on/off" data-i18n-aria="vSound" aria-label="Sound on or off">🔊</button>
     </div>
   </div>
   <div id="panel">
@@ -214,14 +219,14 @@
   </div>
 </div>
 
-<div id="promo" class="overlay hidden" role="dialog" aria-label="Choose a piece">
-  <div class="sheet"><button data-t="5" aria-label="Queen">♛</button><button data-t="4" aria-label="Rook">♜</button><button data-t="3" aria-label="Bishop">♝</button><button data-t="2" aria-label="Knight">♞</button></div>
+<div id="promo" class="overlay hidden" role="dialog" data-i18n-aria="promo" aria-label="Choose a piece">
+  <div class="sheet"><button data-t="5" data-i18n-aria="pQ" aria-label="Queen">♛</button><button data-t="4" data-i18n-aria="pR" aria-label="Rook">♜</button><button data-t="3" data-i18n-aria="pB" aria-label="Bishop">♝</button><button data-t="2" data-i18n-aria="pN" aria-label="Knight">♞</button></div>
 </div>
 <div id="end" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="endTitle">
   <div class="sheet"><div id="endStars"></div><h2 id="endTitle"></h2><p id="endText"></p><div id="endBtns"></div></div>
 </div>
 
-<script type="module" src="app.js?v=1"></script>
+<script type="module" src="app.js?v=2"></script>
 <script>
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
