@@ -60,7 +60,8 @@ function buildGeometry() {
 function boardTexture() {
   const N = 1024, px = N / SIZE, c = document.createElement('canvas');
   c.width = c.height = N;
-  const x = c.getContext('2d');
+  // willReadFrequently keeps the drawing in normal memory, so a phone cannot wipe it when it frees the graphics chip
+  const x = c.getContext('2d', { willReadFrequently: true });
   // frame
   const gr = x.createLinearGradient(0, 0, N, N);
   gr.addColorStop(0, '#5a3b26'); gr.addColorStop(0.5, '#4a2f1d'); gr.addColorStop(1, '#3a2416');
@@ -94,7 +95,7 @@ function boardTexture() {
 
 function tableTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 256;
-  const x = c.getContext('2d');
+  const x = c.getContext('2d', { willReadFrequently: true });
   const g = x.createRadialGradient(128, 128, 10, 128, 128, 128);
   g.addColorStop(0, '#2a3b35'); g.addColorStop(0.55, '#16221f'); g.addColorStop(1, '#0b1117');
   x.fillStyle = g; x.fillRect(0, 0, 256, 256);
@@ -134,12 +135,19 @@ export class Board3D {
     const rim = new THREE.DirectionalLight(0x9fc4ff, 0.5); rim.position.set(5, 6, -7); scene.add(rim);
 
     // table and board
-    const table = new THREE.Mesh(new THREE.CircleGeometry(22, 48), new THREE.MeshStandardMaterial({ map: tableTexture(), roughness: 0.95 }));
+    const tableMat = new THREE.MeshStandardMaterial({ map: tableTexture(), roughness: 0.95 });
+    const table = new THREE.Mesh(new THREE.CircleGeometry(22, 48), tableMat);
     table.rotation.x = -Math.PI / 2; table.position.y = -0.36; table.receiveShadow = true; scene.add(table);
     const wood = new THREE.MeshStandardMaterial({ color: 0x3c2617, roughness: 0.6 });
     const top = new THREE.MeshStandardMaterial({ map: boardTexture(), roughness: 0.55, metalness: 0 });
     const board = new THREE.Mesh(new THREE.BoxGeometry(SIZE, 0.34, SIZE), [wood, wood, top, wood, wood, wood]);
     board.position.y = -0.17; board.receiveShadow = true; board.castShadow = true; scene.add(board);
+    // Phones can take the graphics chip away (app in the background) and give it back later. three.js then uploads
+    // everything again, but the drawn squares may be gone by then (black board): draw them anew and show the board.
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+      for (const [mat, make] of [[top, boardTexture], [tableMat, tableTexture]]) { const old = mat.map; mat.map = make(); old.dispose(); }
+      requestAnimationFrame(() => this.render());
+    });
 
     this.mat = {
       w: new THREE.MeshStandardMaterial({ color: 0xf3e7cf, roughness: 0.35, metalness: 0.02 }),

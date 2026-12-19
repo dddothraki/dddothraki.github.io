@@ -5,7 +5,7 @@ import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN 
 import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=2';
 import { t, san, setLang, onLang, applyPage } from './i18n.js?v=2';
 
-const V = '3';
+const V = '4';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -27,28 +27,87 @@ const store = (() => {
 const get = (k, def) => { try { const v = localStorage.getItem('dddchess.' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } };
 const put = (k, v) => { try { localStorage.setItem('dddchess.' + k, JSON.stringify(v)); } catch (e) {} };
 
-// ---------- sound (tiny synth, no files) ----------
+// ---------- sound (made in the browser, no files) ----------
+// Wooden knocks for moves (filtered noise + a short low thump), soft marimba-like notes for right, wrong and win, a little room echo.
 const sound = (() => {
-  let ctx = null;
+  let ctx = null, bus = null;
   let muted = get('muted', false);
-  function tone(freq, dur, type = 'triangle', vol = 0.18, when = 0) {
+  const noiseOf = new WeakMap();
+  function noise(ac) {
+    let b = noiseOf.get(ac);
+    if (!b) {
+      b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = b.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      noiseOf.set(ac, b);
+    }
+    return b;
+  }
+  // master volume with a gentle limiter, plus a short room echo
+  function makeBus(ac) {
+    const master = ac.createGain(); master.gain.value = 0.9;
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 4;
+    master.connect(comp).connect(ac.destination);
+    const len = Math.floor(ac.sampleRate * 1.1), ir = ac.createBuffer(2, len, ac.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+    const verb = ac.createConvolver(); verb.buffer = ir;
+    const wet = ac.createGain(); wet.gain.value = 0.22;
+    verb.connect(wet).connect(master);
+    return { dry: master, verb };
+  }
+  function env(g, t, vol, attack, dur) {   // quick rise, smooth fall
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  }
+  // a piece set down on the board: a short filtered tick plus a low knock of the wood
+  function knock(ac, b, t, { pitch = 1, vol = 1, verb = 0.08 } = {}) {
+    const j = 0.94 + Math.random() * 0.12;   // never twice exactly the same
+    const src = ac.createBufferSource(); src.buffer = noise(ac);
+    const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1700 * pitch * j; bp.Q.value = 2.5;
+    const g = ac.createGain(); env(g, t, 1.0 * vol, 0.001, 0.055);
+    src.connect(bp).connect(g); g.connect(b.dry);
+    const s = ac.createGain(); s.gain.value = verb; g.connect(s).connect(b.verb);
+    src.start(t, Math.random() * 0.5); src.stop(t + 0.08);
+    const o = ac.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(210 * pitch * j, t); o.frequency.exponentialRampToValueAtTime(95 * pitch, t + 0.07);
+    const g2 = ac.createGain(); env(g2, t, 0.5 * vol, 0.002, 0.1);
+    o.connect(g2).connect(b.dry); o.start(t); o.stop(t + 0.12);
+  }
+  // a soft mallet note: the tone plus quick overtones, like a marimba
+  function mallet(ac, b, t, freq, { vol = 0.3, dur = 0.6, verb = 0.5 } = {}) {
+    const out = ac.createGain(); out.connect(b.dry);
+    const s = ac.createGain(); s.gain.value = verb; out.connect(s).connect(b.verb);
+    for (const [mul, v, d] of [[1, 1, dur], [3.98, 0.22, dur * 0.25], [9.2, 0.05, dur * 0.08]]) {
+      const o = ac.createOscillator(); o.type = 'sine'; o.frequency.value = freq * mul;
+      const g = ac.createGain(); env(g, t, vol * v, 0.004, d);
+      o.connect(g).connect(out); o.start(t); o.stop(t + d + 0.05);
+    }
+  }
+  const voices = {
+    move(ac, b, t) { knock(ac, b, t); },
+    capture(ac, b, t) { knock(ac, b, t, { pitch: 1.45, vol: 0.55 }); knock(ac, b, t + 0.045, { pitch: 0.9, vol: 0.9 }); },
+    check(ac, b, t) { knock(ac, b, t); mallet(ac, b, t + 0.06, 784, { vol: 0.16, dur: 0.5 }); mallet(ac, b, t + 0.06, 1175, { vol: 0.08, dur: 0.4 }); },
+    good(ac, b, t) { mallet(ac, b, t, 659, { vol: 0.24, dur: 0.5 }); mallet(ac, b, t + 0.11, 988, { vol: 0.22, dur: 0.7 }); },
+    bad(ac, b, t) { mallet(ac, b, t, 392, { vol: 0.2, dur: 0.35, verb: 0.3 }); mallet(ac, b, t + 0.14, 330, { vol: 0.18, dur: 0.5, verb: 0.3 }); },
+    win(ac, b, t) {
+      [523, 659, 784, 1047].forEach((f, i) => mallet(ac, b, t + i * 0.12, f, { vol: 0.22, dur: 0.8 }));
+      [523, 659, 784].forEach(f => mallet(ac, b, t + 0.55, f, { vol: 0.12, dur: 1.4 }));
+    },
+  };
+  function play(name) {
     if (muted) return;
     try {
       ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
       if (ctx.state !== 'running') ctx.resume();
-      const t = ctx.currentTime + when, o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = type; o.frequency.setValueAtTime(freq, t);
-      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + dur + 0.02);
+      bus = bus || makeBus(ctx);
+      voices[name](ctx, bus, ctx.currentTime + 0.01);
     } catch (e) {}
   }
   return {
-    move() { tone(320, 0.07, 'square', 0.06); tone(180, 0.09, 'triangle', 0.12, 0.01); },
-    capture() { tone(240, 0.08, 'square', 0.08); tone(120, 0.14, 'triangle', 0.16, 0.02); },
-    check() { tone(880, 0.12, 'sine', 0.12); },
-    good() { tone(660, 0.1, 'sine', 0.14); tone(990, 0.16, 'sine', 0.12, 0.09); },
-    bad() { tone(220, 0.18, 'sawtooth', 0.06); },
-    win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, 'sine', 0.13, i * 0.11)); },
+    move: () => play('move'), capture: () => play('capture'), check: () => play('check'),
+    good: () => play('good'), bad: () => play('bad'), win: () => play('win'),
+    voices, makeBus,   // lets a test render the sounds offline
     get muted() { return muted; },
     toggle() { muted = !muted; put('muted', muted); return muted; },
   };
@@ -863,6 +922,6 @@ async function init() {
   $('loading').classList.add('hidden');
   show('menu');
   const sync0 = new Position(); board.sync(sync0);
-  if (isLocal) window.__chess = { get ctrl() { return ctrl; }, get board() { return board; }, openLesson, openChallenge, openFree, show, store, LESSONS, CHALLENGES, clickSquare, ai };
+  if (isLocal) window.__chess = { get ctrl() { return ctrl; }, get board() { return board; }, openLesson, openChallenge, openFree, show, store, LESSONS, CHALLENGES, clickSquare, ai, sound };
 }
 init();
