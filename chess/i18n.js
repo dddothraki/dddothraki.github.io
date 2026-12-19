@@ -1,9 +1,9 @@
 // Dddothraki 3D-Chess: languages (English, Dutch, German).
 // English texts live in app.js / lessons.js; lang-nl.js and lang-de.js hold the translations.
 // Choice: ?lang=nl in the link, else what you picked before (localStorage 'dddchess.lang'), else the device language.
-import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=3';   // same URL as in app.js
-import { NL } from './lang-nl.js?v=3';
-import { DE } from './lang-de.js?v=3';
+import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=4';   // same URL as in app.js
+import { NL } from './lang-nl.js?v=4';
+import { DE } from './lang-de.js?v=4';
 
 export const LANGS = ['en', 'nl', 'de'];
 const PACKS = { nl: NL, de: DE };
@@ -84,7 +84,6 @@ const EN = {
   bUndo: '↶ Undo', bRestart: '↺ Restart',
   sOver: 'Game over', sThinking: '🤔 Computer is thinking…', sCheck: '⚠️ Check! Your move', sYour: '♟ Your move', sMoves: 'Moves: {n}',
   hintThinking: '💡 Thinking about a good move…',
-  hintTry: '💡 Try {m} (blue arrow).', hintMate: ' Mate in {n}!',
   whyStalemate: 'Stalemate: no legal move, but not in check.',
   whyRepetition: 'The same position came back three times.',
   whyFifty: '50 moves without a capture or pawn move.',
@@ -97,6 +96,66 @@ const EN = {
   draw: 'Draw', mustWin: 'You have to win this one. Try again!',
   bNextCh: 'Next challenge ▶', bPlayAgain: '↺ Play again', bTryAgain: '↺ Try again', bUndoLast: '↶ Undo last move',
   bLook: 'Look at the board', bMenu: '☰ Menu',
+
+  // ---------- coach: analysis after a game, tips during a game ----------
+  bAnalyze: '🔍 Analyse the game', bAnalyzeNow: '🔍 Stop and analyse',
+  anTitle: 'Analysis', anSub: 'Game analysis · you played {c}',
+  anWorking: 'The coach is looking at your game… {a}/{b}', anFail: 'The analysis did not work. Try again.',
+  anNone: 'Play a few moves first, then the coach can look at your game.',
+  anAcc: 'Accuracy {n}%',
+  cGreat: 'Strong', cBest: 'Best', cGood: 'Good', cInacc: 'Inaccuracy', cMistake: 'Mistake', cBlunder: 'Blunder',
+  anStrong: '💪 Strong points', anLearn: '📚 Learning points',
+  bSteps: 'Move by move ▶', bSummary: 'Summary', bNextMistake: 'Next mistake ⏭',
+  bShowLine: '▶ Show the better move', bStopLine: '↺ Back to the move', bSeeMove: 'See the move', bToLesson: '📘 {t}',
+  anYouPlayed: 'You played **{m}**.', anTheyPlayed: '{c} played **{m}**.', anOppMistake: 'That was a mistake by {c}.',
+  anStopped: 'This is where you stopped. Press ← twice to play on.', anTheyMate: '{c} gives checkmate.', anOppInacc: '{c} could have played better.',
+  rMate: 'Checkmate! 🎉', rBest: 'The best move!', rGood: 'A good move.',
+  rPunish: '{c} made a mistake and you used it straight away.',
+  rWins: 'This wins {a}.', rWinsMat: 'This wins material.',
+  rFork: 'A fork: one piece attacks two at the same time.',
+  rMateComing: 'From here you can force mate in {n}.',
+  rAllowsMate1: 'This allows mate in one: {c} plays **{m}**.',
+  rAllowsMate: 'This allows {c} to force mate in {n}, starting with **{m}**.',
+  rMissedMate: 'You had mate in {n}! It starts with **{m}**.',
+  rForkAgainst: 'Watch out: {c} answers with **{m}**, a fork.',
+  rHangs: 'This leaves {y} on {sq} unprotected: {c} can take it.',
+  rLoses: 'After **{m}** you lose {y}.', rLosesMat: 'After **{m}** you lose material.',
+  rMissedFork: '**{m}** was a fork: one piece attacking two.',
+  rMissedWin: 'You could have won {a} with **{m}**.', rMissedWinMat: 'You could have won material with **{m}**.',
+  rEarlyQueen: 'Your queen comes out early: the opponent can chase it and gain time. Bring out knights and bishops first.',
+  rInacc: 'Not bad, but there was something better.', rWorse: 'This makes your position worse.',
+  rBetter: 'Better was **{m}**. For example: {l}',
+  pA1: 'a pawn', pA2: 'a knight', pA3: 'a bishop', pA4: 'a rook', pA5: 'the queen',
+  pY1: 'your pawn', pY2: 'your knight', pY3: 'your bishop', pY4: 'your rook', pY5: 'your queen', pY6: 'your king',
+  sMate: 'You gave checkmate!', sWins: 'You won material: {n}×', sPunish: 'You punished mistakes of the computer: {n}×',
+  sBest: 'Best moves: {n} of {t}', sNoBlunder: 'No blunders: you kept your pieces safe.',
+  sKeepGoing: 'Every game teaches you something. Keep playing!',
+  lHanging: 'Before every move, check: is my piece safe on its new square? ({n}×)',
+  lMissedWin: 'Look for free pieces: can you take something without losing anything? ({n}×)',
+  lFork: 'Watch out for forks: one piece attacking two of yours. ({n}×)',
+  lMissedFork: 'Look for forks: one of your pieces attacking two. ({n}×)',
+  lAllowsMate: 'After every move of your opponent, ask: "What does my opponent want?" ({n}×)',
+  lBackrank: 'Back-rank danger: give your king air in time. ({n}×)',
+  lMissedMate: 'Look at all checks first: there was a mate. ({n}×)',
+  lMissedBackrank: 'Look for back-rank mates: a rook or queen on the last row. ({n}×)',
+  lReview: 'Go through your mistakes move by move: each time the coach shows a better move. ({n}×)',
+  lEarlyQueen: 'In the opening: knights and bishops first, the queen later. ({n}×)',
+  lNone: 'No big mistakes. Try a harder level!', lNoneCh: 'No big mistakes. On to the next challenge!', lShort: 'Play a longer game for more tips.',
+  tMore: ' Tap 💡 again for more help.',
+  tCheck: 'You are in check: move the king, block, or capture the piece that gives check.',
+  tMate1: 'You can give checkmate in one move! Look at all checks.',
+  tMate: 'There is a forced mate in {n}! Look at all checks.',
+  tThreatMate: 'Watch out! {c} threatens checkmate. Look for a defence.',
+  tThreatShow: '{c} wants to play **{m}**.',
+  tThreatPiece: 'Watch out! {c} threatens to win {y}.',
+  tDefend: 'Protect {y} on {sq}, or move it to a safe square.',
+  tWin: 'You can win material here. Look at captures and forks.',
+  tDevelop: 'Bring out your knights and bishops first.',
+  tCastle: 'Castle soon: it keeps your king safe.',
+  tCenter: 'Take the centre with a pawn: then your pieces get room to come out.',
+  tCalm: 'No direct danger. Find a move that makes one of your pieces more active.',
+  tLookPiece: 'Look at {y} on {sq}.', tTry: '💡 Try **{m}** (blue arrow).',
+  yMate: 'It is checkmate!', yMateIn: 'It leads to mate in {n}.', yFork: 'It is a fork.', yWins: 'It wins {a}.', yWinsMat: 'It wins material.',
 };
 export const UI_EN = EN;   // for the translation checker
 

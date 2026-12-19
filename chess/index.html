@@ -104,6 +104,24 @@
   #gCount { color:var(--muted); }
   .moves { display:grid; grid-template-columns:auto 1fr 1fr; gap:2px 10px; font-size:14.5px; max-height:none; }
   .moves .n { color:var(--muted); }
+  /* ---------- the coach: analysis and tips ---------- */
+  .mini { font-size:14px; padding:7px 12px; border-radius:10px; background:rgba(255,255,255,.07); color:#dfe6ea; border:1px solid rgba(255,255,255,.16); }
+  .cGreat { --c:#4aa3ff; } .cBest { --c:#57c26a; } .cGood { --c:#9fcf94; } .cInacc { --c:#f2c14e; } .cMistake { --c:#f08a3c; } .cBlunder { --c:#e2483b; }
+  .vt { display:inline-block; padding:1px 9px; border-radius:999px; font-size:13px; font-weight:900; color:#111; background:var(--c); margin-right:7px; vertical-align:1px; white-space:nowrap; }
+  .acc { font-size:22px; font-weight:900; color:#fff; margin:6px 0 4px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 8px; }
+  .chips .vt { margin:0; }
+  .anH { font-weight:900; color:var(--gold); margin:12px 0 2px; font-size:15px; }
+  .pts { list-style:none; padding:0; margin:4px 0 10px; }
+  .pts li { padding:7px 10px; border-radius:9px; background:rgba(255,255,255,.05); margin:5px 0; font-size:15px; line-height:1.4; }
+  .pts .acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
+  .bar { height:8px; border-radius:6px; background:rgba(255,255,255,.08); overflow:hidden; margin:10px 0; }
+  .bar i { display:block; height:100%; width:0; background:var(--gold); transition:width .3s; }
+  .moves.ana { margin-top:10px; gap:2px 6px; }
+  .moves.ana .mv { font:inherit; font-size:14.5px; font-weight:600; text-align:left; padding:2px 7px; border-radius:6px; background:none; color:#c9d2d7; border-left:4px solid transparent; }
+  .moves.ana .mv.mine { color:#fff; font-weight:800; }
+  .moves.ana .mv.cGreat, .moves.ana .mv.cInacc, .moves.ana .mv.cMistake, .moves.ana .mv.cBlunder { border-left-color:var(--c); }
+  .moves.ana .mv.on { background:rgba(242,193,78,.24); }
   @media (min-aspect-ratio: 1/1) and (min-width: 560px) {
     #game { grid-template-columns:minmax(0, 1fr) clamp(240px, 42vw, 410px); grid-template-rows:1fr; }
     #panel { border-top:0; border-left:1px solid rgba(255,255,255,.08); padding-top:env(safe-area-inset-top); }
@@ -133,7 +151,7 @@
 
   /* ---------- flat board (no WebGL) ---------- */
   .b2d { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); border:6px solid #4a2f1d; border-radius:6px; }
-  .b2d-grid { display:grid; grid-template-columns:repeat(8,1fr); width:100%; height:100%; }
+  .b2d-grid { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); grid-template-rows:repeat(8,minmax(0,1fr)); width:100%; height:100%; }
   .b2d-sq { background:#ecd6ad; position:relative; display:grid; place-items:center; font-size:min(8.5vw, 8.5vh); line-height:1; cursor:pointer; user-select:none; }
   .b2d-sq.dark { background:#b07d52; }
   .b2d-sq.w { color:#fff; text-shadow:0 0 2px #000, 0 0 1px #000, 0 2px 2px rgba(0,0,0,.6); }
@@ -226,7 +244,7 @@
   <div class="sheet"><div id="endStars"></div><h2 id="endTitle"></h2><p id="endText"></p><div id="endBtns"></div></div>
 </div>
 
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 <script>
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

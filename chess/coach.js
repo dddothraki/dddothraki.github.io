@@ -1,0 +1,354 @@
+// The coach: judges the moves of a finished game and gives tips during a game.
+// Works on engine results (score from the side to move, best move, line) and turns them into short reasons.
+// Reasons are { k: text key, v: values }; the page turns them into text. Values: m = a move in English SAN,
+// l = a list of moves, y = piece type ("your ..."), a = piece type ("a ..."), c = 'w' | 'b', sq = square, n = number.
+import { Position, mFrom, mTo, mFlag, WHITE, BLACK, sqName } from './rules.js';
+
+export const MATE = 100000;
+const VAL = [0, 1, 3, 3, 5, 9, 0];
+const KING = 6, PAWN = 1, KNIGHT = 2, BISHOP = 3, ROOK = 4, QUEEN = 5;
+
+// chance to win (0..1) for a score in centipawns; mate counts as sure
+export function winChance(s) {
+  if (s > MATE - 1000) return 1;
+  if (s < -MATE + 1000) return 0;
+  return 1 / (1 + Math.pow(10, -s / 400));
+}
+
+const sideOf = turn => (turn === WHITE ? 'w' : 'b');
+const turnOf = side => (side === 'w' ? WHITE : BLACK);
+
+function material(pos, turn) {
+  let n = 0;
+  for (let s = 0; s < 128; s++) { if (s & 0x88) { s += 7; continue; } const p = pos.b[s]; if (p && (p & 8) === turn) n += VAL[p & 7]; }
+  return n;
+}
+const balance = (pos, turn) => material(pos, turn) - material(pos, turn ^ 8);
+
+// what the side to move can win by capturing on sq, best play from both sides (always >= 0)
+function seeGain(pos, sq, depth = 0) {
+  if (depth > 6) return 0;
+  const caps = pos.legal().filter(m => mTo(m) === sq && pos.b[sq]);
+  if (!caps.length) return 0;
+  caps.sort((a, b) => VAL[pos.b[mFrom(a)] & 7] - VAL[pos.b[mFrom(b)] & 7]);
+  const v = VAL[pos.b[sq] & 7] || 0;
+  pos.make(caps[0]);
+  const back = seeGain(pos, sq, depth + 1);
+  pos.undo();
+  return Math.max(0, v - back);
+}
+
+// Play a line (uci moves) from pos. Returns the material balance for `turn` at the end (the last capture is
+// finished with a quick exchange count, because engine lines can stop in the middle of a trade) and what was taken.
+function playLine(pos, line, turn, maxPlies = 8) {
+  const p = pos.clone(), taken = [];
+  let lastTo = -1, lastCap = false;
+  for (const u of (line || []).slice(0, maxPlies)) {
+    const m = p.parse(u);
+    if (!m) break;
+    const to = mTo(m), ep = mFlag(m) === 2;
+    const capSq = ep ? (p.turn === WHITE ? to - 16 : to + 16) : to;
+    const victim = p.b[capSq];
+    if (!p.make(m)) break;
+    if (victim) taken.push({ t: victim & 7, side: victim & 8, sq: sqName(capSq) });
+    lastTo = to; lastCap = !!victim;
+  }
+  let bal = balance(p, turn);
+  if (lastCap && lastTo >= 0) {
+    const g = seeGain(p, lastTo);
+    bal += p.turn === turn ? g : -g;
+  }
+  return { bal, taken, pos: p };
+}
+
+// the biggest piece of `side` taken in a line (only pieces that are worth at most `limit` + 1, so a trade is not named as a loss)
+function bigTaken(taken, side, limit) {
+  let best = 0;
+  for (const x of taken) if (x.side === side && VAL[x.t] > VAL[best] && VAL[x.t] <= limit + 1) best = x.t;
+  return best;
+}
+
+// does the piece on sq attack two or more worthwhile targets (the king, bigger pieces, or unprotected ones)?
+function isFork(pos, sq) {
+  const p = pos.b[sq];
+  if (!p) return false;
+  const us = p & 8, them = us ^ 8, val = VAL[p & 7] || 1;
+  let n = 0;
+  for (let s = 0; s < 128; s++) {
+    if (s & 0x88) { s += 7; continue; }
+    const q = pos.b[s];
+    if (!q || (q & 8) !== them || (q & 7) === PAWN) continue;
+    if (!pos.attackers(s, us).includes(sq)) continue;
+    if ((q & 7) === KING || VAL[q & 7] > val || !pos.attackers(s, them).length) n++;
+  }
+  return n >= 2;
+}
+
+// mate on the back rank: a rook or queen gives mate on the rank where the mated king stands, and that is its home rank
+function backRankMate(pos, line) {
+  const p = pos.clone();
+  let last = 0;
+  for (const u of line || []) { const m = p.parse(u); if (!m || !p.make(m)) return false; last = m; }
+  if (!last || p.status().kind !== 'mate') return false;
+  const piece = p.b[mTo(last)] & 7, k = p.kings[p.turn >> 3], home = p.turn === WHITE ? 0 : 7;
+  return (piece === ROOK || piece === QUEEN) && (k >> 4) === home && (mTo(last) >> 4) === home;
+}
+
+function sanLine(pos, line, n = 5) {
+  const p = pos.clone(), out = [];
+  for (const u of (line || []).slice(0, n)) { const m = p.parse(u); if (!m) break; out.push(p.san(m)); if (!p.make(m)) break; }
+  return out;
+}
+
+export function category(drop, isBest) {
+  if (isBest || drop < 0.01) return 'best';
+  if (drop < 0.07) return 'good';
+  if (drop < 0.14) return 'inacc';
+  if (drop < 0.25) return 'mistake';
+  return 'blunder';
+}
+const BAD = { inacc: 1, mistake: 2, blunder: 3 };
+export const isMistake = cat => !!BAD[cat];
+
+/**
+ * Judge a whole game.
+ * evals[i] = engine result for the position after i moves: { move (uci), score, mate, pv (uci list) }, the side to move's view.
+ * Returns { plies: [...], summary: {...} }.
+ */
+export function analyseGame({ fen, moves, evals, userSide }) {
+  const user = turnOf(userSide);
+  const pos = [new Position(fen)];
+  for (let i = 0; i < moves.length; i++) { const p = pos[i].clone(); p.make(p.parse(moves[i])); pos.push(p); }
+  const plies = [];
+  for (let i = 0; i < moves.length; i++) {
+    const P = pos[i], mover = P.turn, m = P.parse(moves[i]);
+    const e0 = evals[i], e1 = evals[i + 1];
+    const best = e0.move, isBest = best === moves[i];
+    const before = e0.score;                       // the mover's view, best play
+    let after = -e1.score;                         // the mover's view, after the move that was played
+    const end = pos[i + 1].status();
+    if (end.kind === 'mate') after = MATE;
+    else if (end.over) after = 0;   // stalemate, repetition, fifty moves, too little material
+    let drop = Math.max(0, winChance(before) - winChance(after));
+    if (isBest) drop = 0;
+    const cat = category(drop, isBest);
+    const ply = {
+      i, side: sideOf(mover), mine: mover === user, uci: moves[i], san: P.san(m), cat, drop,
+      before, after, best, bestSan: best ? P.san(P.parse(best)) : null, line: sanLine(P, e0.pv), pv: (e0.pv || []).slice(0, 6),
+      reasons: [], learn: null, strong: [],
+    };
+    explain(ply, pos, evals, moves, plies);
+    plies.push(ply);
+  }
+  return { plies, summary: summarize(plies, user) };
+}
+
+function explain(ply, pos, evals, moves, plies) {
+  const i = ply.i, P = pos[i], A = pos[i + 1], mover = P.turn, them = mover ^ 8;
+  const e0 = evals[i], e1 = evals[i + 1];
+  const m = P.parse(moves[i]), to = mTo(m);
+  const R = ply.reasons;
+  const prev = plies[i - 1];
+
+  if (A.status().kind === 'mate') { R.push({ k: 'rMate' }); ply.strong.push('mate'); return; }
+
+  if (!isMistake(ply.cat)) {
+    // good moves: say what was strong about them
+    if (prev && isMistake(prev.cat) && prev.cat !== 'inacc' && ply.cat === 'best') { R.push({ k: 'rPunish', v: { c: prev.side } }); ply.strong.push('punish'); }
+    // material counted from before the opponent's last move, so taking back after a trade is not "winning" anything;
+    // the engine must agree that the position really got better
+    const base = balance(pos[Math.max(0, i - 1)], mover);
+    const line = [moves[i], ...(e1.pv || [])];
+    const r = playLine(P, line, mover);
+    const gain = r.bal - base;
+    const prevView = i >= 1 ? -evals[i - 1].score : 0;
+    if (gain >= 2 && cpGap(ply.after, prevView) >= 120) {
+      const a = bigTaken(r.taken, them, gain);
+      R.push(a ? { k: 'rWins', v: { a } } : { k: 'rWinsMat', v: { n: gain } });
+      ply.strong.push('wins');
+    }
+    if (isFork(A, to) && gain >= 0) R.push({ k: 'rFork' });
+    if (e1.mate !== null && e1.mate < 0 && ply.cat === 'best') R.push({ k: 'rMateComing', v: { n: -e1.mate } });
+    if (!R.length) R.push({ k: ply.cat === 'best' ? 'rBest' : 'rGood' });
+    else if (ply.cat === 'best') R.unshift({ k: 'rBest' });
+    return;
+  }
+
+  // a weaker move: what goes wrong, what was better
+  const base = balance(P, mover);
+  if (e1.mate !== null && e1.mate > 0) {
+    const reply = e1.pv && e1.pv[0] ? A.san(A.parse(e1.pv[0])) : null;
+    R.push({ k: e1.mate === 1 ? 'rAllowsMate1' : 'rAllowsMate', v: { n: e1.mate, m: reply, c: sideOf(them) } });
+    ply.learn = backRankMate(A, e1.pv) ? 'backrank' : 'allowsMate';
+  } else if (e0.mate !== null && e0.mate > 0) {
+    R.push({ k: 'rMissedMate', v: { n: e0.mate, m: ply.bestSan } });
+    ply.learn = backRankMate(P, e0.pv) ? 'missedBackrank' : 'missedMate';
+  } else {
+    const r = playLine(A, e1.pv, mover);         // the opponent's best answer
+    const loss = base - r.bal;
+    const bestLine = playLine(P, e0.pv, mover);  // what the best move would have won
+    const missed = bestLine.bal - base;
+    const reply = e1.pv && e1.pv[0] ? A.parse(e1.pv[0]) : 0;
+    // only name lost or missed material when the engine sees a real difference (lines can stop in the middle of a trade)
+    const real = ply.cat !== 'inacc' && cpGap(ply.before, ply.after) >= 80;
+    const earlyQueen = isEarlyQueen(P, m);
+    if (!real && earlyQueen) {
+      R.push({ k: 'rEarlyQueen' }); ply.learn = 'earlyQueen';
+    } else if (!real) {
+      R.push({ k: ply.cat === 'inacc' ? 'rInacc' : 'rWorse' });
+    } else if (loss >= 2) {
+      const y = bigTaken(r.taken, mover, loss);
+      const replySan = reply ? A.san(reply) : null;
+      if (reply && isForkAfter(A, reply)) { R.push({ k: 'rForkAgainst', v: { m: replySan, c: sideOf(them) } }); ply.learn = 'fork'; }
+      else if (y && reply && mTo(reply) === to && (A.b[to] & 7) === y) { R.push({ k: 'rHangs', v: { y, sq: sqName(to), c: sideOf(them) } }); ply.learn = 'hanging'; }
+      else if (y) { R.push({ k: 'rLoses', v: { y, m: replySan } }); ply.learn = 'hanging'; }
+      else { R.push({ k: 'rLosesMat', v: { m: replySan } }); ply.learn = 'hanging'; }
+    } else if (missed >= 2) {
+      const a = bigTaken(bestLine.taken, them, missed);
+      const bm = P.parse(e0.move);
+      if (bm && isForkAfter(P, bm)) { R.push({ k: 'rMissedFork', v: { m: ply.bestSan } }); ply.learn = 'missedFork'; }
+      else { R.push(a ? { k: 'rMissedWin', v: { a, m: ply.bestSan } } : { k: 'rMissedWinMat', v: { m: ply.bestSan } }); ply.learn = 'missedWin'; }
+    } else if (earlyQueen) {
+      R.push({ k: 'rEarlyQueen' }); ply.learn = 'earlyQueen';
+    } else {
+      R.push({ k: ply.cat === 'inacc' ? 'rInacc' : 'rWorse' });
+    }
+  }
+  if (ply.bestSan) R.push({ k: 'rBetter', v: { m: ply.bestSan, l: ply.line } });
+}
+
+// the queen leaves home early while at least two knights/bishops are still at home
+function isEarlyQueen(P, m) {
+  const us = P.turn, home = us === WHITE ? 0 : 0x70, from = mFrom(m);
+  if (P.full > 10 || from !== home + 3 || (P.b[from] & 7) !== QUEEN) return false;
+  let atHome = 0;
+  for (const [f, t] of [[1, KNIGHT], [6, KNIGHT], [2, BISHOP], [5, BISHOP]]) { const x = P.b[home + f]; if (x && (x & 7) === t && (x & 8) === us) atHome++; }
+  return atHome >= 2;
+}
+
+// how much better score a is than b, in centipawns (a mate counts as very much)
+function cpGap(a, b) {
+  const c = s => Math.max(-3000, Math.min(3000, s));
+  return c(a) - c(b);
+}
+
+function isForkAfter(pos, m) {
+  const p = pos.clone();
+  if (!p.make(m)) return false;
+  return isFork(p, mTo(m));
+}
+
+const LEARN = {
+  hanging: { k: 'lHanging', lesson: 'hanging' },
+  missedWin: { k: 'lMissedWin', lesson: 'hanging' },
+  fork: { k: 'lFork', lesson: 'fork' },
+  missedFork: { k: 'lMissedFork', lesson: 'fork' },
+  allowsMate: { k: 'lAllowsMate', lesson: 'threats' },
+  backrank: { k: 'lBackrank', lesson: 'backrank-def' },
+  missedMate: { k: 'lMissedMate', lesson: 'combos' },
+  missedBackrank: { k: 'lMissedBackrank', lesson: 'backrank' },
+  earlyQueen: { k: 'lEarlyQueen', lesson: 'opening' },
+};
+
+function summarize(plies, user) {
+  const mine = plies.filter(p => p.mine);
+  const counts = { great: 0, best: 0, good: 0, inacc: 0, mistake: 0, blunder: 0 };
+  let acc = 0;
+  for (const p of mine) {
+    if (p.cat === 'best' && p.strong.length) p.cat = 'great';
+    counts[p.cat]++;
+    acc += Math.max(0, Math.min(100, 100 - 250 * p.drop));
+  }
+  const strong = [];
+  const nBest = counts.best + counts.great;
+  if (mine.some(p => p.strong.includes('mate'))) strong.push({ k: 'sMate' });
+  const wins = mine.filter(p => p.strong.includes('wins')).length;
+  if (wins) strong.push({ k: 'sWins', v: { n: wins } });
+  const punish = mine.filter(p => p.strong.includes('punish')).length;
+  if (punish) strong.push({ k: 'sPunish', v: { n: punish } });
+  if (nBest) strong.push({ k: 'sBest', v: { n: nBest, t: mine.length } });
+  if (mine.length >= 5 && !counts.blunder) strong.push({ k: 'sNoBlunder' });
+  if (!strong.length) strong.push({ k: 'sKeepGoing' });
+  // learning points: the most common kinds of mistakes first, one per lesson
+  const tally = new Map();
+  for (const p of mine) if (p.learn) tally.set(p.learn, (tally.get(p.learn) || 0) + (BAD[p.cat] || 1));
+  const learn = [], lessons = new Set();
+  for (const [key, w] of [...tally].sort((a, b) => b[1] - a[1])) {
+    const L = LEARN[key];
+    if (!L || lessons.has(L.lesson)) continue;
+    lessons.add(L.lesson);
+    learn.push({ k: L.k, v: { n: mine.filter(p => p.learn === key).length }, lesson: L.lesson, ply: mine.find(p => p.learn === key).i });
+  }
+  const bad = mine.filter(p => isMistake(p.cat));
+  if (!learn.length && counts.mistake + counts.blunder === 0) learn.push({ k: mine.length >= 5 ? 'lNone' : 'lShort' });
+  else if (!learn.length) learn.push({ k: 'lReview', v: { n: bad.length }, ply: bad[0].i });
+  return { counts, acc: mine.length ? Math.round(acc / mine.length) : 0, moves: mine.length, strong, learn: learn.slice(0, 3) };
+}
+
+/**
+ * A tip in three steps for the side to move.
+ * best: engine result for the position; threat: engine result for the opponent if it could move now (or null).
+ * Returns { s1, s2, s3 }: each { k, v } plus s2.sq (square to light up), s2.arrow / s3.arrow ({ from, to, color }).
+ */
+export function tipFor({ fen, moves, best, threat }) {
+  const pos = new Position(fen);
+  for (const u of moves) pos.make(pos.parse(u));
+  const us = pos.turn, them = us ^ 8;
+  const bm = best && best.move ? pos.parse(best.move) : 0;
+  if (!bm) return null;
+  const piece = pos.b[mFrom(bm)] & 7;
+  const look = { k: 'tLookPiece', v: { y: piece, sq: sqName(mFrom(bm)) }, sq: mFrom(bm) };
+  const s3 = { k: 'tTry', v: { m: pos.san(bm) }, arrow: { from: mFrom(bm), to: mTo(bm), color: 'b' }, why: whyMove(pos, best) };
+  const opp = sideOf(them);
+
+  if (pos.inCheck()) return { s1: { k: 'tCheck' }, s2: look, s3 };
+  if (best.mate !== null && best.mate > 0) return { s1: { k: best.mate === 1 ? 'tMate1' : 'tMate', v: { n: best.mate } }, s2: look, s3 };
+
+  let tq = null, tm = 0;
+  if (threat && threat.move && threat.fen) { tq = new Position(threat.fen); tm = tq.parse(threat.move); }
+  if (tq && tm && threat.mate !== null && threat.mate > 0) {
+    return { s1: { k: 'tThreatMate', v: { c: opp } }, s2: { k: 'tThreatShow', v: { c: opp, m: tq.san(tm) }, arrow: { from: mFrom(tm), to: mTo(tm), color: 'r' } }, s3 };
+  }
+  // a material win must also show in the engine's score (lines can stop in the middle of a trade)
+  const gain = playLine(pos, best.pv, us).bal - balance(pos, us);
+  if (gain >= 2 && best.score - balance(pos, us) * 100 >= 150) return { s1: { k: 'tWin' }, s2: look, s3 };
+  if (tq && tm) {
+    const r = playLine(tq, threat.pv, them);
+    const tg = r.bal - balance(tq, them);
+    const y = bigTaken(r.taken, us, tg);
+    if (tg >= 2 && y && threat.score - balance(tq, them) * 100 >= 150) {
+      const target = r.taken.find(x => x.side === us && x.t === y);
+      const sq = target ? target.sq : sqName(mTo(tm));
+      return { s1: { k: 'tThreatPiece', v: { c: opp, y } }, s2: { k: 'tDefend', v: { y, sq }, sq: sqIndex(sq), arrow: { from: mFrom(tm), to: mTo(tm), color: 'r' } }, s3 };
+    }
+  }
+  // nothing sharp: a general idea
+  return { s1: { k: generalTip(pos, bm) }, s2: look, s3 };
+}
+
+function sqIndex(name) { return (name.charCodeAt(0) - 97) + (name.charCodeAt(1) - 49) * 16; }
+
+// a general idea that fits the best move (step 3 shows that move)
+function generalTip(pos, bm) {
+  const us = pos.turn, home = us === WHITE ? 0 : 7, from = mFrom(bm), t = pos.b[from] & 7;
+  if (pos.full <= 12) {
+    if (mFlag(bm) === 4) return 'tCastle';
+    if ((t === KNIGHT || t === BISHOP) && (from >> 4) === home) return 'tDevelop';
+    const to = mTo(bm), f = to & 7, r = to >> 4;
+    if (t === PAWN && pos.full <= 6 && (f === 3 || f === 4) && (r === 3 || r === 4)) return 'tCenter';
+  }
+  return 'tCalm';
+}
+
+// why the best move is good, in a few words (or null)
+function whyMove(pos, best) {
+  const m = pos.parse(best.move), us = pos.turn;
+  const after = pos.clone(); after.make(m);
+  if (after.status().kind === 'mate') return { k: 'yMate' };
+  if (best.mate !== null && best.mate > 0) return { k: 'yMateIn', v: { n: best.mate } };
+  const r = playLine(pos, best.pv, us);
+  const gain = r.bal - balance(pos, us);
+  if (isFork(after, mTo(m)) && gain >= 0) return { k: 'yFork' };
+  if (gain >= 2 && best.score - balance(pos, us) * 100 >= 150) { const a = bigTaken(r.taken, us ^ 8, gain); return a ? { k: 'yWins', v: { a } } : { k: 'yWinsMat' }; }
+  return null;
+}
