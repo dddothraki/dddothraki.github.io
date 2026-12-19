@@ -90,12 +90,14 @@ export class Board2D {
   }
   setMarks(marks) { this.marks = marks; this._draw(); }
   setArrows(arrows) { this.arrows = arrows; this._draw(); }
-  setSide(side) { this._side = side; this._layout(); }
+  // home = the side of the player on this screen; ⇅ only turns the view
+  setSide(side) { this.home = side; this._side = side; this._layout(); }
   get side() { return this._side; }
-  flip() { this.setSide(this._side === 'w' ? 'b' : 'w'); }
+  get turned() { return !!this.home && this._side !== this.home; }
+  flip() { this._side = this._side === 'w' ? 'b' : 'w'; this._layout(); }
   topView() {}
   get isTop() { return true; }
-  resetView() {}
+  resetView() { if (this.turned) { this._side = this.home; this._layout(); } }
   render() {}
   snapCamera() {}
   screenOf(sq) {

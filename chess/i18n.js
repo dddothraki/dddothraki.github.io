@@ -1,9 +1,9 @@
 // Dddothraki 3D-Chess: languages (English, Dutch, German).
 // English texts live in app.js / lessons.js; lang-nl.js and lang-de.js hold the translations.
 // Choice: ?lang=nl in the link, else what you picked before (localStorage 'dddchess.lang'), else the device language.
-import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=2';   // same URL as in app.js
-import { NL } from './lang-nl.js?v=2';
-import { DE } from './lang-de.js?v=2';
+import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=3';   // same URL as in app.js
+import { NL } from './lang-nl.js?v=3';
+import { DE } from './lang-de.js?v=3';
 
 export const LANGS = ['en', 'nl', 'de'];
 const PACKS = { nl: NL, de: DE };
@@ -24,7 +24,7 @@ const EN = {
   easy: 'Easy', medium: 'Medium', hard: 'Hard',
   freeStart: '▶ Start the game',
   freeTip: 'Tip: use 💡 Hint when you don\'t know what to play, and ↶ Undo to take back a mistake. That\'s how you learn fastest.',
-  vFlip: 'Turn the board', vTop: 'View from above', vReset: 'Reset the view', vSound: 'Sound on or off',
+  vFlip: 'Turn the board around', vTop: 'View from above', vReset: 'Reset the view', vSound: 'Sound on or off',
   promo: 'Choose a piece', pQ: 'Queen', pR: 'Rook', pB: 'Bishop', pN: 'Knight',
   boardAria: '3D chess board. Tap a piece, then tap where it should go.',
   p1: 'pawn', p2: 'knight', p3: 'bishop', p4: 'rook', p5: 'queen', p6: 'king', colW: 'white', colB: 'black',
@@ -74,6 +74,7 @@ const EN = {
 
   gameTitle: 'Game · {l}',
   waitThinking: 'Wait, the computer is thinking…',
+  notYours: 'That piece is not yours: you play {c}.', turned: 'The board is turned around. Tap ⇅ at the top to turn it back.',
   noMoves: 'No moves yet.',
   starsLine: '★★★ win in {a} moves or less · ★★ in {b} · ★ any win',
   yourBest: ' · your best: {s}',

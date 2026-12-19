@@ -15,7 +15,7 @@ export const DE = {
     easy: 'Leicht', medium: 'Mittel', hard: 'Schwer',
     freeStart: '▶ Partie starten',
     freeTip: 'Hinweis: Nutze 💡 Tipp, wenn du nicht weißt, was du spielen sollst, und ↶ Zurück, um einen Fehler zurückzunehmen. So lernst du am schnellsten.',
-    vFlip: 'Brett drehen', vTop: 'Ansicht von oben', vReset: 'Ansicht zurücksetzen', vSound: 'Ton an oder aus',
+    vFlip: 'Brett umdrehen', vTop: 'Ansicht von oben', vReset: 'Ansicht zurücksetzen', vSound: 'Ton an oder aus',
     promo: 'Wähle eine Figur', pQ: 'Dame', pR: 'Turm', pB: 'Läufer', pN: 'Springer',
     boardAria: '3D-Schachbrett. Tippe auf eine Figur und dann auf das Feld, wohin sie ziehen soll.',
     p1: 'Bauer', p2: 'Springer', p3: 'Läufer', p4: 'Turm', p5: 'Dame', p6: 'König', colW: 'weiß', colB: 'schwarz',
@@ -65,6 +65,7 @@ export const DE = {
 
     gameTitle: 'Partie · {l}',
     waitThinking: 'Warte, der Computer denkt nach…',
+    notYours: 'Diese Figur gehört nicht dir: Du spielst {c}.', turned: 'Das Brett ist umgedreht. Tippe oben auf ⇅, um es zurückzudrehen.',
     noMoves: 'Noch keine Züge.',
     starsLine: '★★★ Sieg in {a} Zügen oder weniger · ★★ in {b} · ★ jeder Sieg',
     yourBest: ' · deine Bestleistung: {s}',

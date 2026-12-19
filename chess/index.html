@@ -205,7 +205,7 @@
 <div id="game" class="hidden">
   <div id="stage">
     <div id="view">
-      <button id="vFlip" title="Turn the board" data-i18n-aria="vFlip" aria-label="Turn the board">⟲</button>
+      <button id="vFlip" title="Turn the board around" data-i18n-aria="vFlip" aria-label="Turn the board around">⇅</button>
       <button id="vTop" title="View from above" data-i18n-aria="vTop" aria-label="View from above">⬒</button>
       <button id="vReset" title="Reset the view" data-i18n-aria="vReset" aria-label="Reset the view">⌖</button>
       <button id="vSound" title="Sound on/off" data-i18n-aria="vSound" aria-label="Sound on or off">🔊</button>
@@ -226,7 +226,7 @@
   <div class="sheet"><div id="endStars"></div><h2 id="endTitle"></h2><p id="endText"></p><div id="endBtns"></div></div>
 </div>
 
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=5"></script>
 <script>
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

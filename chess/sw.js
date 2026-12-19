@@ -1,7 +1,7 @@
 // Offline support for Dddothraki 3D-Chess: keep a copy of the app, use the network when it is there.
-const CACHE = 'dddchess-4';
-const FILES = ['./', './index.html', './app.js?v=4', './rules.js', './engine.js', './lessons.js?v=2', './i18n.js?v=2', './lang-nl.js?v=2', './lang-de.js?v=2',
-  './board3d.js?v=4', './board2d.js?v=4', './ai-worker.js?v=4', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', '../dash/vendor/three.module.min.js'];
+const CACHE = 'dddchess-5';
+const FILES = ['./', './index.html', './app.js?v=5', './rules.js', './engine.js', './lessons.js?v=3', './i18n.js?v=3', './lang-nl.js?v=3', './lang-de.js?v=3',
+  './board3d.js?v=5', './board2d.js?v=5', './ai-worker.js?v=5', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', '../dash/vendor/three.module.min.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

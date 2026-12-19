@@ -299,7 +299,10 @@ export class Board3D {
   }
 
   // ---------- camera ----------
-  setSide(side, instant = false) {
+  // the side of the player on this screen; ⇅ and dragging only turn the view, reset turns it back to this side
+  setSide(side, instant = false) { this.home = side; this._turnTo(side, instant); }
+  get turned() { return !!this.home && this.side !== this.home; }
+  _turnTo(side, instant = false) {
     this.view.theta = side === 'b' ? Math.PI : 0;
     // turn the short way round
     while (this.view.theta - this.cam.theta > Math.PI) this.view.theta -= 2 * Math.PI;
@@ -308,10 +311,10 @@ export class Board3D {
     this.render();
   }
   get side() { const t = ((this.view.theta % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return t > Math.PI / 2 && t < Math.PI * 1.5 ? 'b' : 'w'; }
-  flip() { this.setSide(this.side === 'w' ? 'b' : 'w'); }
+  flip() { this._turnTo(this.side === 'w' ? 'b' : 'w'); }
   topView(on) { this.view.phi = on ? 1.5 : 0.98; this.view.zoom = 1; this.render(); }
   get isTop() { return this.view.phi > 1.35; }
-  resetView() { this.view.phi = 0.98; this.view.zoom = 1; this.setSide(this.side); }
+  resetView() { this.view.phi = 0.98; this.view.zoom = 1; this._turnTo(this.home || this.side); }
 
   _placeCamera() {
     const { theta, phi, zoom } = this.cam;

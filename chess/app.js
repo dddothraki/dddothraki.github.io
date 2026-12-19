@@ -2,10 +2,10 @@
 import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN } from './rules.js';
 // lessons.js, i18n.js and lang-*.js carry ?v=: steps are matched by number, so they must always be the same version.
 // Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
-import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=2';
-import { t, san, setLang, onLang, applyPage } from './i18n.js?v=2';
+import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=3';
+import { t, san, setLang, onLang, applyPage } from './i18n.js?v=3';
 
-const V = '4';
+const V = '5';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -286,6 +286,7 @@ function refreshMarks() {
   board.setMarks(marks);
 }
 
+let sideMsg = '';   // the "not your piece" note, while it is showing
 function clickSquare(sq) {
   if (!ctrl || !ctrl.canMove()) { if (ctrl && ctrl.onBlockedClick) ctrl.onBlockedClick(); return; }
   const pos = ctrl.pos, p = pos.b[sq];
@@ -298,7 +299,15 @@ function clickSquare(sq) {
       return;
     }
   }
-  if (p && (p & 8) === pos.turn && sq !== sel) sel = sq; else sel = -1;
+  // a piece of the other side (and no capture): say so, and tell how to turn the board back if it is turned around
+  if (p && (p & 8) !== pos.turn) {
+    sel = -1; refreshMarks();
+    sideMsg = t('notYours', { c: t(pos.turn === WHITE ? 'whiteL' : 'blackL') }) + (board && board.turned ? ' ' + t('turned') : '');
+    msg(sideMsg, 'hint');
+    return;
+  }
+  if (sideMsg) { const m = $('pMsg'); if (!m.classList.contains('hidden') && m.textContent === sideMsg) msg(''); sideMsg = ''; }
+  if (p && sq !== sel) sel = sq; else sel = -1;
   refreshMarks();
 }
 

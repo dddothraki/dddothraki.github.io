@@ -15,7 +15,7 @@ export const NL = {
     easy: 'Makkelijk', medium: 'Gemiddeld', hard: 'Moeilijk',
     freeStart: '▶ Start de partij',
     freeTip: 'Tip: gebruik 💡 Hint als je niet weet wat je moet spelen, en ↶ Terug om een fout terug te nemen. Zo leer je het snelst.',
-    vFlip: 'Draai het bord', vTop: 'Bovenaanzicht', vReset: 'Weergave herstellen', vSound: 'Geluid aan of uit',
+    vFlip: 'Draai het bord om', vTop: 'Bovenaanzicht', vReset: 'Weergave herstellen', vSound: 'Geluid aan of uit',
     promo: 'Kies een stuk', pQ: 'Dame', pR: 'Toren', pB: 'Loper', pN: 'Paard',
     boardAria: '3D-schaakbord. Tik op een stuk en dan op het veld waar het heen moet.',
     p1: 'pion', p2: 'paard', p3: 'loper', p4: 'toren', p5: 'dame', p6: 'koning', colW: 'wit', colB: 'zwart',
@@ -65,6 +65,7 @@ export const NL = {
 
     gameTitle: 'Partij · {l}',
     waitThinking: 'Wacht even, de computer denkt na…',
+    notYours: 'Dat stuk is niet van jou: je speelt met {c}.', turned: 'Het bord staat omgedraaid. Tik bovenaan op ⇅ om het terug te draaien.',
     noMoves: 'Nog geen zetten.',
     starsLine: '★★★ win in {a} zetten of minder · ★★ in {b} · ★ elke winst',
     yourBest: ' · jouw beste: {s}',
