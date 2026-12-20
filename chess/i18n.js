@@ -1,9 +1,9 @@
 // Dddothraki 3D-Chess: languages (English, Dutch, German).
 // English texts live in app.js / lessons.js; lang-nl.js and lang-de.js hold the translations.
 // Choice: ?lang=nl in the link, else what you picked before (localStorage 'dddchess.lang'), else the device language.
-import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=7';   // same URL as in app.js
-import { NL } from './lang-nl.js?v=7';
-import { DE } from './lang-de.js?v=7';
+import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=8';   // same URL as in app.js
+import { NL } from './lang-nl.js?v=8';
+import { DE } from './lang-de.js?v=8';
 
 export const LANGS = ['en', 'nl', 'de'];
 const PACKS = { nl: NL, de: DE };
@@ -230,6 +230,32 @@ const EN = {
   gmOpen: 'Not finished', gmMoves: v => `${v.n} move${v.n === 1 ? '' : 's'}`, gmYou: 'you played {c}',
   gmKeep: 'Keep this game', gmKept: 'Kept',
   gmStart: 'The start of the game. Press ▶ to play it move by move.', gmStopped: 'The game stopped here.',
+
+  // ---------- practise my blunders: the mistakes from your own games as exercises ----------
+  mPractice: '🎯 Practise my blunders', hPractice: 'My blunders',
+  bpMenuNew: 'Find the better move in your own games', bpMenuDue: v => `${v.n} ready to practise`,
+  bpNext: v => (v.n <= 1 ? 'The next one comes back tomorrow.' : `The next one comes back in ${v.n} days.`),
+  bpInfo: 'You get the board back from just before a mistake in your own game. Look for a better move! What you solve comes back a few more times later, so it sticks.',
+  bpNone: 'No blunders yet. Play a game against the computer (at least 5 moves): your mistakes come here, so you can practise them.',
+  bpNoneFound: 'No big mistakes found in your games. Well done! Play more games to get new exercises.',
+  bpNow: 'Practise now', bpLater: 'Later', bpLearned: 'Learned',
+  bpStart: '▶ Practise ({n})', bpExtra: '▶ Practise some more anyway ({n})', bpToday: 'Done for today! 🎉',
+  bpFind: v => `🔍 Find mistakes in ${v.n} game${v.n === 1 ? '' : 's'}`,
+  bpFinding: 'The coach is looking at game {g} of {h}… {a}/{b}',
+  bpFound: v => (v.n ? `${v.n} new exercise${v.n === 1 ? '' : 's'} found.` : 'No big mistakes found. Well done!'),
+  bpWhere: '📚 Where it goes wrong most', bpFromGame: 'Practise the mistakes from this game ({n})', bpShort: '🎯 Practise ({n})',
+  bpSub: '{a} of {b} · {g}',
+  bpTask: 'Here it went wrong in your game. You play {c}. **Find a better move!**',
+  bpAsk: 'Before you move, ask yourself:', bpAsk1: 'What does my opponent want?', bpAsk2: 'Can I give check, or take something for free?', bpAsk3: 'Is my piece safe on its new square?',
+  bpSame: 'This is what you played in your game too.', bpMissWin: 'Another move wins material. Can you find it?', bpMissMate: 'You can force mate in {n}. Can you find it?', bpInGame: 'In your game you played **{m}**.',
+  bpAlso: 'The computer would play **{m}**.', bpMateOn: v => (v.n === 1 ? 'Good! Now give checkmate.' : `Good! Keep going: mate in ${v.n}.`),
+  bpBack: v => (v.own ? 'Solved by yourself! ' : '') + (v.n === 1 ? 'This one comes back tomorrow.' : `This one comes back in ${v.n} days.`),
+  bpLearnt: '🎓 Learned! This one does not come back.',
+  bpFinish: 'Finish ▶', bpStop: 'Done', bpToAnalysis: '← Analysis', bpMore: '▶ Practise more ({n})',
+  bpDoneT: 'Well practised! 🎉', bpDone: '{a} of {b} solved by yourself.', bpDoneNo: v => (v.n === 1 ? 'The other one comes back tomorrow.' : 'The others come back tomorrow.'), bpSkipped: 'You skipped everything this time.',
+  bpTipHang: 'You lost something here in your game. Pick a move after which all your pieces are safe.',
+  bpTipFork: 'Watch out for a fork: can one piece of your opponent attack two of yours?',
+  bpTipMate: 'Think of your king first: after which move can your opponent not force mate?',
 };
 export const UI_EN = EN;   // for the translation checker
 

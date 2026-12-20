@@ -69,6 +69,17 @@
   .num.gL { background:#5a2320; color:#ffc9c4; }
   .gmRow .star { font-size:22px; line-height:1; min-width:48px; }
   .star.on { color:var(--gold); border-color:var(--gold); }
+  /* practise my blunders */
+  #prBox { display:flex; flex-direction:column; gap:12px; }
+  #prBox p, #prBox .bar { margin:0; }
+  #prMsg:empty { display:none; }
+  .mid { text-align:center; align-items:center; }
+  .tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .tiles div { background:#17252f; border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:10px 6px; text-align:center; }
+  .tiles b { display:block; font-size:28px; line-height:1.1; color:#fff; }
+  .tiles span { color:var(--muted); font-size:13px; font-weight:700; }
+  .ask { margin:4px 0; padding-left:22px; font-size:14.5px; }
+  .ask li { margin:2px 0; }
   .opts { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
   #levels { grid-template-columns:repeat(4,1fr); }
   #helps { grid-template-columns:repeat(2,1fr); }
@@ -94,6 +105,7 @@
   #pDots i { width:9px; height:9px; border-radius:50%; background:#26343e; }
   #pDots i.t { border-radius:2px; }
   #pDots i.on { background:var(--green); }
+  #pDots i.no { background:#f08a3c; }
   #pDots i.cur { background:var(--gold); box-shadow:0 0 0 2px rgba(242,193,78,.35); }
   #pBody { flex:1; min-height:0; overflow-y:auto; padding:6px 16px 10px; line-height:1.5; font-size:15.5px; color:#dfe5e9; }
   #pBody p { margin:8px 0; }
@@ -154,6 +166,7 @@
   .rtMsg.bad { color:#ff9b8a; }
   /* ---------- the coach: analysis and tips ---------- */
   .mini { font-size:14px; padding:7px 12px; border-radius:10px; background:rgba(255,255,255,.07); color:#dfe6ea; border:1px solid rgba(255,255,255,.16); }
+  .gold { border-color:var(--gold); color:var(--gold); font-weight:800; }
   .cGreat { --c:#4aa3ff; } .cBest { --c:#57c26a; } .cGood { --c:#9fcf94; } .cInacc { --c:#f2c14e; } .cMistake { --c:#f08a3c; } .cBlunder { --c:#e2483b; }
   .vt { display:inline-block; padding:1px 9px; border-radius:999px; font-size:13px; font-weight:900; color:#111; background:var(--c); margin-right:7px; vertical-align:1px; white-space:nowrap; }
   .acc { font-size:22px; font-weight:900; color:#fff; margin:6px 0 4px; }
@@ -236,6 +249,7 @@
     <button id="goLessons" class="card big"><span data-i18n="mLessons">📘 Lessons</span><small id="mLessons"></small></button>
     <button id="goChallenges" class="card big"><span data-i18n="mChallenges">🏆 Challenges</span><small id="mChallenges"></small></button>
     <button id="goFree" class="card big"><span data-i18n="mFree">♟️ Play the computer</span><small id="mFree"></small></button>
+    <button id="goPractice" class="card big"><span data-i18n="mPractice">🎯 Practise my blunders</span><small id="mPractice"></small></button>
     <button id="install" class="ghost hidden" data-i18n="install">📲 Install as an app</button>
     <p class="foot"><span data-i18n="foot">Coming later: play against a friend with a code.</span><br><a href="../" data-i18n="more">More games by DDD Games</a></p>
   </div>
@@ -282,6 +296,15 @@
   </div>
 </div>
 
+<div id="practice" class="screen hidden">
+  <div class="col">
+    <div class="head"><button class="ghost sq" data-back="menu" data-i18n-aria="aBack" aria-label="Back">←</button><h2 data-i18n="hPractice">My blunders</h2></div>
+    <p class="small" id="prInfo" style="margin:0"></p>
+    <p class="small" id="prMsg" role="status" style="margin:0;color:#fff"></p>
+    <div id="prBox"></div>
+  </div>
+</div>
+
 <div id="game" class="hidden">
   <div id="stage">
     <div id="view">
@@ -306,7 +329,7 @@
   <div class="sheet"><div id="endStars"></div><h2 id="endTitle"></h2><p id="endText"></p><p id="endRate" class="hidden"></p><div id="endBtns"></div></div>
 </div>
 
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 <script>
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

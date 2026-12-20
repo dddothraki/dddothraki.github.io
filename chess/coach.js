@@ -108,6 +108,7 @@ export function category(drop, isBest) {
   return 'blunder';
 }
 const BAD = { inacc: 1, mistake: 2, blunder: 3 };
+export const QUICK_MATE = 3;   // a mate in this many moves (or fewer) is one you should find
 export const isMistake = cat => !!BAD[cat];
 
 /**
@@ -131,7 +132,12 @@ export function analyseGame({ fen, moves, evals, userSide }) {
     else if (end.over) after = 0;   // stalemate, repetition, fifty moves, too little material
     let drop = Math.max(0, winChance(before) - winChance(after));
     if (isBest) drop = 0;
-    const cat = category(drop, isBest);
+    let cat = category(drop, isBest);
+    // letting a quick mate slip is never a "best" move, also when you are still winning easily
+    if (!isBest && !isMistake(cat) && end.kind !== 'mate' && e0.mate > 0 && e0.mate <= QUICK_MATE) {
+      if (e0.mate === 1 || !(e1.mate < 0)) cat = 'inacc';
+      else if (-e1.mate > e0.mate - 1) cat = 'good';   // still mate, but slower
+    }
     const ply = {
       i, side: sideOf(mover), mine: mover === user, uci: moves[i], san: P.san(m), cat, drop,
       before, after, best, bestSan: best ? P.san(P.parse(best)) : null, line: sanLine(P, e0.pv), pv: (e0.pv || []).slice(0, 6),
@@ -238,7 +244,8 @@ function isForkAfter(pos, m) {
   return isFork(p, mTo(m));
 }
 
-const LEARN = {
+// the kinds of mistakes: what to learn from it and the lesson about it
+export const LEARN = {
   hanging: { k: 'lHanging', lesson: 'hanging' },
   missedWin: { k: 'lMissedWin', lesson: 'hanging' },
   fork: { k: 'lFork', lesson: 'fork' },
@@ -422,6 +429,38 @@ export function lookAhead({ fen, prev, move, e0, e1, st }) {
   }
   const line = pv.slice(0, n);
   return { kind, reasons: R, reply: pv[0] || null, line, sum };
+}
+
+/**
+ * Judge a try in "Practise my blunders". fen, prev, move, e0, e1, st: as in lookAhead; same: the move from the game itself (never good).
+ * Returns { verdict: 'good' | 'near' (not bad, but there is more) | 'wrong', reasons, reply (the opponent's answer, uci or null) }.
+ * Never gives away the better move.
+ */
+export function judgeTry({ fen, prev, move, e0, e1, st, same = false }) {
+  const L = lookAhead({ fen, prev, move, e0, e1, st });
+  const reasons = L.reasons.filter(r => r.k !== 'laReply');
+  if (st.kind === 'mate') return { verdict: 'good', reasons, reply: null };
+  const isBest = move === e0.move, quick = e0.mate !== null && e0.mate > 0 && e0.mate <= QUICK_MATE;
+  const after = st.over ? 0 : -e1.score, drop = isBest ? 0 : Math.max(0, winChance(e0.score) - winChance(after));
+  const longMate = !quick && reasons[0].k === 'laMissMate';   // a mate in many moves: another winning move is fine too
+  const good = !same && (isBest || (quick ? e1.mate !== null && e1.mate < 0 && -e1.mate <= e0.mate - 1 : drop < 0.07 && (L.kind === 'good' || longMate)));
+  if (good) return { verdict: 'good', reasons: L.kind === 'good' || st.over ? reasons : [{ k: isBest ? 'rBest' : 'rGood' }], reply: null };
+  // near: nothing lost and still better, but there was more ("you can play this, but..."). The same limits as a mistake and a blunder.
+  const k = reasons[0].k, more = k === 'laMissWin' || (quick && k === 'laMissMate');
+  const near = !same && L.kind !== 'bad' && (drop < 0.14 || (more && drop < 0.25 && after >= 100));
+  return {
+    verdict: near ? 'near' : 'wrong', reply: L.reply,
+    reasons: L.kind === 'good' || longMate ? [{ k: 'laWorse' }] : !near && more ? [{ k: k === 'laMissWin' ? 'bpMissWin' : 'bpMissMate', v: reasons[0].v }] : reasons,
+  };
+}
+
+// The first step of a tip for an exercise: a general idea ("no direct danger") would hide what went wrong, so say what to look for
+const GENERAL = ['tCalm', 'tDevelop', 'tCastle', 'tCenter'];
+const LOOK_FOR = { hanging: 'bpTipHang', fork: 'bpTipFork', allowsMate: 'bpTipMate', backrank: 'bpTipMate', missedWin: 'tWin', missedFork: 'tWin' };
+export function tipForTry({ fen, e0, threat, kind }) {
+  const tip = tipFor({ fen, moves: [], best: e0, threat });
+  if (tip && GENERAL.includes(tip.s1.k) && LOOK_FOR[kind]) tip.s1 = { k: LOOK_FOR[kind] };
+  return tip;
 }
 
 function sqIndex(name) { return (name.charCodeAt(0) - 97) + (name.charCodeAt(1) - 49) * 16; }

@@ -1,7 +1,8 @@
 // Your games against the computer, kept on this device so you can look back at them.
 // The last RECENT games stay by themselves; a game with a star stays until you take the star off.
 // One game: { id, t (when, ms), l (computer level), c (your side 'w' | 'b'), m ('e2e4 e7e5 ...'),
-//   s (1 won, 0.5 draw, 0 lost, null not finished), k (1 = star), acc (accuracy in %, once analysed) }
+//   s (1 won, 0.5 draw, 0 lost, null not finished), k (1 = star), acc (accuracy in %, once analysed),
+//   b (1 = your mistakes in it are already exercises, see practice.js) }
 export const RECENT = 10;
 const KEY = 'dddchess.games', KEY_AN = 'dddchess.gamesAn';
 const AN_MAX = 60;   // analyses kept (about 5 kB each), so they can never fill the storage
@@ -26,7 +27,7 @@ export function record({ id, t, l, c, m, s }) {
   let a = list();
   const old = a.find(g => g.id === id);
   if (old) {
-    if (old.m !== m) { if (old.acc !== undefined) dropAnalysis([id]); delete old.acc; }
+    if (old.m !== m) { if (old.acc !== undefined) dropAnalysis([id]); delete old.acc; delete old.b; }
     Object.assign(old, { t, l, c, m, s });
   } else {
     a = [{ id, t, l, c, m, s }, ...a].sort((x, y) => y.t - x.t);
@@ -41,6 +42,14 @@ export function star(id, on) {
   const a = list(), g = a.find(x => x.id === id);
   if (!g) return false;
   if (on) g.k = 1; else delete g.k;
+  return write(KEY, a);
+}
+
+// your mistakes in this game (with these moves) are now exercises
+export function collected(id, m) {
+  const a = list(), g = a.find(x => x.id === id);
+  if (!g || g.m !== m) return false;
+  g.b = 1;
   return write(KEY, a);
 }
 

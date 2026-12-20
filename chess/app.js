@@ -2,14 +2,15 @@
 import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN } from './rules.js';
 // lessons.js, i18n.js and lang-*.js carry ?v=: steps are matched by number, so they must always be the same version.
 // Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
-import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=7';
-import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=7';
-import { analyseGame, tipFor, isMistake, dangerFor, lookAhead } from './coach.js?v=9';   // keep ?v= the same as V
-import { addGame, suggest, signed, START } from './rating.js?v=9';
-import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=9';
-import * as games from './games.js?v=9';
+import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=8';
+import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=8';
+import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, LEARN, QUICK_MATE } from './coach.js?v=10';   // keep ?v= the same as V
+import { addGame, suggest, signed, START } from './rating.js?v=10';
+import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=10';
+import * as games from './games.js?v=10';
+import * as practice from './practice.js?v=10';
 
-const V = '9';
+const V = '10';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -206,7 +207,7 @@ async function makeBoard() {
 }
 
 // ---------- screens ----------
-const SCREENS = ['menu', 'lessons', 'challenges', 'free', 'games', 'game'];
+const SCREENS = ['menu', 'lessons', 'challenges', 'free', 'games', 'practice', 'game'];
 function show(id) {
   for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
   if (id !== 'game') setCtrl(null);
@@ -215,8 +216,11 @@ function show(id) {
   if (id === 'challenges') renderChallengeList();
   if (id === 'free') { if (!link.open) link.msg = ''; drawFree(); renderFree(); checkServer({ quiet: true }); }
   if (id === 'games') renderGames();
+  search = null;   // stops looking for blunders in your games
+  if (id === 'practice') { prNote = null; collectGames(); renderPractice(); }
   if (id === 'game' && board) { board.resize(); }
 }
+let search = null;   // looking for blunders in your games (findBlunders): how far it is
 let promoResolve = null;
 function closeOverlays() {
   for (const o of document.querySelectorAll('.overlay')) o.classList.add('hidden');
@@ -232,6 +236,8 @@ function renderMenu() {
   $('mChallenges').textContent = t('menuChallenges', { n: CHALLENGES.length, s: totalStars(), m: CHALLENGES.length * 3 });
   const f = store.d.free;
   $('mFree').textContent = store.d.elo.n ? t('menuFreeLevel', { r: store.d.elo.r, w: f.w, l: f.l, d: f.d }) : f.w + f.l + f.d ? t('menuFreeStats', f) : t('menuFreeSub');
+  const pc = practice.counts();
+  $('mPractice').textContent = pc.due ? t('bpMenuDue', { n: pc.due }) : pc.later ? nextBack(pc.next) : t('bpMenuNew');
   const ni = nextLessonIndex();
   const cont = $('continue');
   if (ni >= 0) { cont.innerHTML = `${esc(t(ni === 0 ? 'startFirst' : 'cont'))}<small>${ni + 1}. ${esc(LESSONS[ni].title)}</small>`; cont.onclick = () => openLesson(ni); }
@@ -386,6 +392,22 @@ async function doMove(c, m, speed = 1) {
   await board.playMove(m, pos, speed);
   refreshMarks();
   return moveSan;
+}
+
+// a tip in steps: 1 an idea in words, 2 which piece (or what the opponent wants), 3 the move with a blue arrow
+function showTip(c) {
+  const d = c.tip.data, s = c.tip.step;
+  c.extra = []; board.setArrows([]);
+  if (s === 1) msg(say(d.s1) + t('tMore'), 'hint');
+  else if (s === 2) {
+    if (d.s2.sq !== undefined) c.extra = [{ sq: d.s2.sq, kind: 'hint' }];
+    if (d.s2.arrow) board.setArrows([d.s2.arrow]);
+    msg(say(d.s1) + ' ' + say(d.s2) + t('tMore'), 'hint');
+  } else {
+    board.setArrows([d.s3.arrow]);
+    msg(say(d.s3) + (d.s3.why ? ' ' + say(d.s3.why) : ''), 'hint');
+  }
+  refreshMarks();
 }
 
 // =====================================================================================
@@ -840,6 +862,7 @@ function startGame(cfg) {
     fen: cfg.fen, moves: c.moves.slice(), side: cfg.side, kind: cfg.kind, over: c.over || c.pos.status().over,
     cache: c.analysis && c.analysis.key === c.moves.join(' ') ? c.analysis : null,
     keep: a => { c.analysis = a; if (cfg.kind === 'free') games.keepAnalysis(c.gid, a.key, a.data.summary.acc, a.evals); },
+    id: cfg.kind === 'free' ? c.gid : null,
     back: () => resume(),
   });
   const resume = () => {
@@ -1012,11 +1035,10 @@ function startGame(cfg) {
   };
   c.keyNext = () => step(1);
   c.keyPrev = () => step(-1);
-  // tips in steps: 1 an idea in words, 2 which piece (or what the opponent wants), 3 the move with a blue arrow
   const hint = async () => {
     if (!c.canMove()) return;
     const key = c.moves.join(' ');
-    if (c.tip && c.tip.key === key) { c.tip.step = Math.min(3, c.tip.step + 1); showTip(); return; }
+    if (c.tip && c.tip.key === key) { c.tip.step = Math.min(3, c.tip.step + 1); showTip(c); return; }
     const tok = c.token;
     msg(t('hintThinking'), 'hint');
     c.thinking = true; status();
@@ -1031,21 +1053,7 @@ function startGame(cfg) {
     c.hints++;   // one tip per position counts as one hint
     c.tip = { key, step: 1, data };
     status();    // the game no longer counts for your level
-    showTip();
-  };
-  const showTip = () => {
-    const d = c.tip.data, s = c.tip.step;
-    c.extra = []; board.setArrows([]);
-    if (s === 1) msg(say(d.s1) + t('tMore'), 'hint');
-    else if (s === 2) {
-      if (d.s2.sq !== undefined) c.extra = [{ sq: d.s2.sq, kind: 'hint' }];
-      if (d.s2.arrow) board.setArrows([d.s2.arrow]);
-      msg(say(d.s1) + ' ' + say(d.s2) + t('tMore'), 'hint');
-    } else {
-      board.setArrows([d.s3.arrow]);
-      msg(say(d.s3) + (d.s3.why ? ' ' + say(d.s3.why) : ''), 'hint');
-    }
-    refreshMarks();
+    showTip(c);
   };
   const undo = () => {
     if (!c.moves.length) return;
@@ -1154,7 +1162,20 @@ const CAT_CLS = { great: 'cGreat', best: 'cBest', good: 'cGood', inacc: 'cInacc'
 const CAT_ARROW = { great: 'g', best: 'g', good: 'g', inacc: 'y', mistake: 'r', blunder: 'r' };
 const AN_OPTS = { timeMs: 8000, nodeLimit: 120000, maxDepth: 14 };
 
-// game: { fen, moves (uci), side, cache, evals (kept engine results), old (from "My games"), keep(analysis), back() }
+// The engine looks at every position of a game, each without the moves before it (it treats a position that was seen once before as a draw).
+// step(i): how far it is; returns false to stop. Returns the engine results, or null when it was stopped or did not work.
+async function engineResults(before, step) {
+  const evals = [];
+  for (let i = 0; i < before.length; i++) {
+    if (step(i) === false) return null;
+    const r = await ai.ask('think', before[i].fen(), [], AN_OPTS);
+    if (!r || r.error) return null;
+    evals.push(r);
+  }
+  return evals;
+}
+
+// game: { id (under "My games"), fen, moves (uci), side, cache, evals (kept engine results), old (from "My games"), keep(analysis), back() }
 async function openAnalysis(game) {
   const start = new Position(game.fen);
   const userTurn = game.side === 'b' ? BLACK : WHITE;
@@ -1179,28 +1200,27 @@ async function openAnalysis(game) {
   const before = [start.clone()];   // before[i]: the position before move i
   for (let i = 0; i < game.moves.length; i++) { const p = before[i].clone(); p.make(p.parse(game.moves[i])); before.push(p); }
 
-  // 1. the engine looks at every position (takes a while: show how far it is).
-  // Without the moves before it: the engine treats a position that was seen once before as a draw.
+  // 1. the engine looks at every position (takes a while: show how far it is)
   let A = game.cache && game.cache.data;
   if (!A && game.evals) {
     try { A = analyseGame({ fen: game.fen, moves: game.moves, evals: game.evals, userSide: game.side }); } catch (e) { console.warn(e); A = null; }
   }
   if (!A) {
-    const n = game.moves.length, evals = [];
+    const n = game.moves.length;
     panel({ title: t('anTitle'), sub, body: `<p class="task" id="anProg"></p><div class="bar"><i id="anBar"></i></div>`, ctl: [back] });
-    for (let i = 0; i <= n; i++) {
+    const evals = await engineResults(before, i => {
+      if (ctrl !== c) return false;
       $('anProg').textContent = t('anWorking', { a: i, b: n });
       $('anBar').style.width = Math.round(100 * i / (n + 1)) + '%';
-      const r = await ai.ask('think', before[i].fen(), [], AN_OPTS);
-      if (ctrl !== c) return;
-      if (!r || r.error) { $('anProg').textContent = t('anFail'); return; }
-      evals.push(r);
-    }
+    });
+    if (ctrl !== c) return;
+    if (!evals) { $('anProg').textContent = t('anFail'); return; }
     try { A = analyseGame({ fen: game.fen, moves: game.moves, evals, userSide: game.side }); }
     catch (e) { console.warn(e); $('anProg').textContent = t('anFail'); return; }
     game.keep({ key: game.moves.join(' '), data: A, evals });
   }
 
+  if (game.id) collectGame(game.id);   // your mistakes become exercises
   const P = A.plies, S = A.summary;
   let cur = -1;                      // -1: the summary; 0..n-1: looking at move cur; n: the end position
   const vt = cat => `<span class="vt ${CAT_CLS[cat]}">${esc(t(CAT_CLS[cat]))}</span>`;
@@ -1235,12 +1255,14 @@ async function openAnalysis(game) {
       const text = say(l.k === 'lNone' && game.kind === 'challenge' ? { k: 'lNoneCh' } : l);
       return `<li>${fmt(text)}${acts ? `<div class="acts">${acts}</div>` : ''}</li>`;
     }).join('');
+    const todo = game.id ? practice.ofGame(game.id) : [];
+    const practise = () => startPractice(todo, { from: 'analysis', back: () => openAnalysis({ ...game, cache: { data: A } }) });
     panel({
       title: t('anTitle'), sub,
       body: `<div class="acc">${esc(t('anAcc', { n: S.acc }))}</div><div class="chips">${chips}</div>` +
         `<div class="anH">${esc(t('anStrong'))}</div><ul class="pts">${S.strong.map(s => `<li>${fmt(say(s))}</li>`).join('')}</ul>` +
         (learn ? `<div class="anH">${esc(t('anLearn'))}</div><ul class="pts">${learn}</ul>` : '') + moveList(),
-      ctl: [back, { label: t('bSteps'), cls: 'go', fn: () => goto(firstMine()) }],
+      ctl: [back, todo.length ? { label: esc(t('bpShort', { n: todo.length })), cls: 'ghost gold', id: 'anPractise', aria: t('bpFromGame', { n: todo.length }), fn: practise } : null, { label: t('bSteps'), cls: 'go', fn: () => goto(firstMine()) }],
     });
     wire();
   };
@@ -1393,7 +1415,7 @@ function openReplay(id, at = 0) {
       { label: '◀', cls: 'ghost sq', id: 'rpPrev', aria: t('laPrev'), fn: () => goto(cur - 1) },
       { label: '▶', cls: 'go sq', id: 'rpNext', aria: t('laNext'), fn: () => goto(cur + 1, true) },
       { label: t('bAnalyze'), cls: 'ghost', fn: () => openAnalysis({
-        fen: START_FEN, moves, side: g.c, kind: 'free', over, old: true, evals: n === g.m.split(' ').length ? games.analysisOf(id) : null,
+        id, fen: START_FEN, moves, side: g.c, kind: 'free', over, old: true, evals: n === g.m.split(' ').length ? games.analysisOf(id) : null,
         keep: a => games.keepAnalysis(id, a.key, a.data.summary.acc, a.evals), back: () => openReplay(id, cur),
       }) },
     ],
@@ -1430,6 +1452,276 @@ function openReplay(id, at = 0) {
   c.keyPrev = () => goto(cur - 1);
   showPos(cur);
   text();
+}
+
+// =====================================================================================
+// PRACTISE MY BLUNDERS: the board from just before a mistake in your own game, find a better move (practice.js)
+// =====================================================================================
+const PR_SET = 5;   // exercises in one go
+const GONE = { score: 0, mate: null, move: null, pv: [] };   // "engine result" of a finished game
+let prNote = null;   // what the search found: [text key, values]
+const nextBack = n => t('bpNext', { n });
+
+// the mistakes of an analysed game become exercises, once per game
+function collectGame(id) {
+  const g = games.find(id), evals = g && !g.b ? games.analysisOf(id) : null;
+  if (!evals) return 0;
+  let n = 0;
+  try {
+    n = practice.collect(g, analyseGame({ fen: START_FEN, moves: g.m.split(' '), evals, userSide: g.c }), evals);
+  } catch (e) { console.warn(e); }
+  if (n >= 0) games.collected(id, g.m);
+  return Math.max(0, n);
+}
+function collectGames() { for (const g of games.list()) if (!g.b && g.acc !== undefined) collectGame(g.id); }
+
+function renderPractice() {
+  const n = practice.counts(), todo = games.list().filter(g => !g.b).length, all = n.due + n.later + n.learned;
+  $('prMsg').textContent = prNote ? t(...prNote) : '';
+  $('prInfo').textContent = t(all || todo ? 'bpInfo' : games.list().length ? 'bpNoneFound' : 'bpNone');
+  const tile = (x, k) => `<div><b>${x}</b><span>${esc(t(k))}</span></div>`;
+  const set = Math.min(PR_SET, n.due), extra = Math.min(PR_SET, n.later + n.learned);
+  const find = todo ? `<button id="prFind" class="${n.due ? 'ghost' : 'go big mid'}">${esc(t('bpFind', { n: todo }))}</button>` : '';
+  const seen = new Set();   // one per lesson, like in the analysis
+  const top = practice.kinds().filter(([k]) => LEARN[k] && !seen.has(LEARN[k].lesson) && seen.add(LEARN[k].lesson)).slice(0, 3).map(([k, x]) => {
+    const li = LESSONS.findIndex(l => l.id === LEARN[k].lesson);
+    return `<li>${fmt(say({ k: LEARN[k].k, v: { n: x } }))}${li >= 0 ? `<div class="acts"><button class="mini" data-lesson="${li}">${esc(t('bToLesson', { t: LESSONS[li].title }))}</button></div>` : ''}</li>`;
+  }).join('');
+  $('prBox').innerHTML = (all ? `<div class="tiles">${tile(n.due, 'bpNow')}${tile(n.later, 'bpLater')}${tile(n.learned, 'bpLearned')}</div>` : '') +
+    (search ? `<p class="task" id="prProg"></p><div class="bar"><i id="prBar"></i></div>` : '') +
+    (n.due ? `<button id="prGo" class="go big mid">${esc(t('bpStart', { n: set }))}</button>` : '') +   // also while it is searching (that stops it)
+    (search ? ''
+      : (!n.due && all ? `<p class="task">${esc(t('bpToday') + (n.later ? ' ' + nextBack(n.next) : ''))}</p>` : '') + find +
+        (!n.due && extra ? `<button id="prExtra" class="ghost">${esc(t('bpExtra', { n: extra }))}</button>` : '') +
+        (!all && !todo ? `<button id="prPlay" class="go big mid">${esc(t('mFree'))}</button>` : '')) +
+    (top ? `<div class="anH">${esc(t('bpWhere'))}</div><ul class="pts">${top}</ul>` : '');
+  const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
+  on('prGo', () => startPractice(practice.next(PR_SET)));
+  on('prExtra', () => startPractice(practice.next(PR_SET, { extra: true }), { extra: true }));
+  on('prFind', findBlunders);
+  on('prPlay', () => show('free'));
+  for (const b of $('prBox').querySelectorAll('[data-lesson]')) b.onclick = () => openLesson(+b.dataset.lesson);
+  if (search) searchBar();
+}
+function searchBar() {
+  if (!search || !$('prProg')) return;
+  $('prProg').textContent = t('bpFinding', { g: search.g, h: search.h, a: search.a, b: search.b });
+  $('prBar').style.width = Math.round(100 * search.a / (search.b + 1)) + '%';
+}
+// the engine goes through the games it has not seen yet; leaving the screen stops it (the games that are done stay done)
+async function findBlunders() {
+  if (search) return;
+  const todo = games.list().filter(g => !g.b), run = search = { g: 0, h: todo.length, a: 0, b: 1 };
+  let found = 0, failed = false;
+  prNote = null;
+  for (const g of todo) {
+    run.g++; run.a = 0;
+    const moves = g.m.split(' '), before = [new Position(START_FEN)];
+    let ok = true;
+    for (const u of moves) { const p = before[before.length - 1].clone(), m = p.parse(u); if (!m || !p.make(m)) { ok = false; break; } before.push(p); }
+    if (!ok) { games.collected(g.id, g.m); continue; }   // a damaged game: never mind
+    run.b = moves.length;
+    renderPractice();
+    const evals = await engineResults(before, i => { if (search !== run) return false; run.a = i; searchBar(); });
+    if (search !== run) return;
+    if (!evals) { failed = true; break; }
+    try { games.keepAnalysis(g.id, g.m, analyseGame({ fen: START_FEN, moves, evals, userSide: g.c }).summary.acc, evals); } catch (e) { console.warn(e); failed = true; break; }
+    found += collectGame(g.id);
+    if (!(games.find(g.id) || { b: 1 }).b) { failed = true; break; }   // it could not be kept (storage full)
+  }
+  search = null;
+  prNote = failed ? ['anFail'] : ['bpFound', { n: found }];
+  renderPractice();
+}
+
+// play a list of exercises; from: 'analysis' when it was started there (back goes there too)
+function startPractice(ids, { from = '', back = () => show('practice'), extra = false, seen = [] } = {}) {
+  const L = [];
+  for (const id of ids) { const x = practice.open(id); if (x) L.push(x); else practice.drop(id); }
+  if (!L.length) return back();
+  show('game');
+  runExercise({ L, k: 0, res: [], from, back, extra, seen: [...seen, ...ids] });
+}
+
+function runExercise(S) {
+  const x = S.L[S.k];
+  guardCtl();   // the second tap of a double tap must not skip it or go back
+  if (!x) return practiceDone(S);
+  const userTurn = x.c === 'b' ? BLACK : WHITE, col = t(x.c === 'w' ? 'whiteL' : 'blackL');
+  const c = {
+    pos: new Position(x.prev || x.fen), last: 0, extra: [], busy: true, solved: false, shown: false, try: null, tip: null, wrong: 0, near: 0, help: false,
+    fen: x.fen, prev: x.prev, e0: x.e0,   // the position to solve; it moves on in a mate of more than one move
+    canMove: () => !c.solved && !c.busy && !c.try && c.pos.turn === userTurn,
+    baseMarks: () => [...stdMarks(c.pos, c.last), ...c.extra],
+  };
+  c.onBlockedClick = () => {
+    if (c.try && performance.now() - c.try.at > 700) retry();   // tap the board to take your move back
+  };
+  setCtrl(c);
+  board.finish(); board.setArrows([]); board.sync(c.pos); board.setSide(x.c);
+  refreshMarks();
+
+  const dots = () => S.L.map((y, j) => (j === S.k ? 'cur' : S.res[j] === true ? 'on' : S.res[j] === false ? 'no' : ''));
+  const draw = (after = null) => {
+    const g = LEVELS[x.l] ? LEVELS[x.l].label + ' · ' : '';
+    panel({
+      title: t('hPractice'), sub: t('bpSub', { a: S.k + 1, b: S.L.length, g: g + gameDate(x.t) }), dots: dots(),
+      body: after !== null
+        ? `<p class="task"><span class="vt ${QCLS[x.q] || QCLS.m}">${esc(t(QCLS[x.q] || QCLS.m))}</span>${fmt(t('bpInGame', { m: san(x.s) }))}</p><p>${fmt(x.r.filter(r => r && typeof r.k === 'string').map(say).join(' '))}</p>` +
+          (after ? `<p class="small">${esc(after)}</p>` : '')
+        : `<p class="task">${fmt(t('bpTask', { c: col }))}</p><p class="small">${esc(t('bpAsk'))}</p><ol class="ask"><li>${esc(t('bpAsk1'))}</li><li>${esc(t('bpAsk2'))}</li><li>${esc(t('bpAsk3'))}</li></ol>`,
+      ctl: ctl(),
+    });
+  };
+  const leave = { label: '←', cls: 'ghost sq', aria: t('aBack'), fn: () => S.back() };
+  const ctl = () => c.solved
+    ? [leave, { label: t('bAgain'), cls: 'ghost', fn: () => runExercise(S) }, { label: t(S.k + 1 < S.L.length ? 'bNext' : 'bpFinish'), cls: 'go', id: 'nextBtn', fn: () => go() }]
+    : c.try
+      ? [leave, { label: t('bSolution'), cls: 'ghost', fn: () => solution() }, { label: t('bTryAgain'), cls: 'go', id: 'retryBtn', fn: () => retry() }]
+      : [leave, { label: t('bHint'), cls: 'ghost', id: 'hintBtn', fn: () => hint() }, { label: t('bSolution'), cls: 'ghost', fn: () => solution() }, { label: t('bSkip'), cls: 'ghost', fn: () => go() }];
+  const go = () => { S.k++; runExercise(S); };
+
+  // done: by yourself means without a wrong move, a hint or the solution (one "almost" is fine); the first time counts
+  const finish = text => {
+    c.solved = true; c.busy = false; c.extra = []; c.try = null;
+    let when = '';
+    if (S.res[S.k] === undefined) {
+      const own = !c.wrong && !c.help && c.near < 2;
+      S.res[S.k] = own;
+      const days = practice.grade(x.id, own);
+      when = days === 0 ? t('bpLearnt') : days ? t('bpBack', { n: days, own }) : '';
+    }
+    guardCtl();
+    draw(when);
+    msg(text, c.shown ? 'hint' : 'good');
+    refreshMarks();
+  };
+
+  const retry = () => {
+    const y = c.try;
+    if (!y) return;
+    c.try = null; c.pos = y.pos; c.last = y.last; c.extra = [];
+    board.finish(); board.sync(c.pos); board.setArrows([]); refreshMarks();
+    guardCtl(); setCtl(ctl()); msg('');
+    if (c.wrong + c.near >= 2 && !c.help && $('hintBtn')) $('hintBtn').classList.add('pulse');
+  };
+
+  c.userMove = async m => {
+    if (!c.canMove()) return;
+    const uci = c.pos.uci(m), was = { pos: c.pos.clone(), last: c.last }, q = c.pos.clone();
+    q.make(m);
+    const st = q.status(), same = c.fen === x.fen && uci === x.u;
+    c.busy = true; c.extra = []; board.setArrows([]);   // (the hint goes on where it was)
+    msg(t('checkingMove'));
+    const asked = st.over ? GONE : same ? x.e1 : ai.ask('think', q.fen(), [], AN_OPTS);
+    await doMove(c, m);
+    const e1 = await asked;
+    if (ctrl !== c) return;
+    let J = null;
+    if (e1 && !e1.error) { try { J = judgeTry({ fen: c.fen, prev: c.prev, move: uci, e0: c.e0, e1, st, same }); } catch (e) { console.warn(e); } }
+    c.try = { ...was, at: performance.now() };
+    if (!J) { c.busy = false; retry(); return msg(t('anFail'), 'hint'); }
+    if (J.verdict === 'good') {
+      c.try = null;
+      if (st.kind !== 'mate' && c.e0.mate > 0 && c.e0.mate <= QUICK_MATE && e1.move && (await playOn(e1))) return;
+      if (ctrl !== c) return;
+      sound.good();
+      const best = c.e0.move !== uci && st.kind !== 'mate' ? ' ' + t('bpAlso', { m: san(was.pos.san(was.pos.parse(c.e0.move))) }) : '';
+      return finish('✅ ' + J.reasons.map(say).join(' ') + best);
+    }
+    // not good enough: your move stays on the board with the answer of the opponent, until you take it back
+    c.busy = false;
+    const bad = J.verdict !== 'near';
+    if (bad) { c.wrong++; sound.bad(); } else c.near++;
+    const r = J.reply && c.pos.parse(J.reply);
+    board.setArrows(r ? [{ from: mFrom(r), to: mTo(r), color: 'r' }] : []);
+    guardCtl(); setCtl(ctl());
+    msg((bad ? '❌ ' : '🤔 ') + (same ? t('bpSame') + ' ' : '') + J.reasons.map(say).join(' '), bad ? 'bad' : 'hint');
+  };
+  // a mate in more than one move: the computer defends and you go on until it is mate. False when the engine lost the mate (then it is fine like this).
+  const playOn = async e1 => {
+    msg(t('keepGoing'), 'good');
+    const prev = c.pos.fen();
+    await sleep(380);
+    if (ctrl !== c) return true;
+    await doMove(c, c.pos.parse(e1.move));
+    if (ctrl !== c) return true;
+    const e0 = await ai.ask('think', c.pos.fen(), [], AN_OPTS);
+    if (ctrl !== c) return true;
+    if (!e0 || e0.error || !(e0.mate > 0 && e0.mate <= QUICK_MATE)) return false;
+    c.prev = prev; c.fen = c.pos.fen(); c.e0 = e0; c.near = 0; c.tip = null; c.busy = false;
+    msg(t('bpMateOn', { n: e0.mate }), 'good');
+    return true;
+  };
+
+  const hint = async () => {
+    if (!c.canMove()) return;
+    c.help = true;
+    if ($('hintBtn')) $('hintBtn').classList.remove('pulse');
+    if (c.tip) { c.tip.step = Math.min(3, c.tip.step + 1); return showTip(c); }
+    c.busy = true; sel = -1; refreshMarks();
+    msg(t('hintThinking'), 'hint');
+    const threat = await ai.ask('threat', c.fen, [], { timeMs: 600 });
+    if (ctrl !== c) return;
+    c.busy = false;
+    let data = null;
+    try { data = tipForTry({ fen: c.fen, e0: c.e0, threat: threat && !threat.error ? threat : null, kind: x.k }); } catch (e) { console.warn(e); }
+    if (!data) return msg('');
+    c.tip = { step: 1, data };
+    showTip(c);
+  };
+
+  // the better move and what can happen next, played on the board
+  const solution = async () => {
+    if (c.busy || c.solved) return;
+    retry();
+    c.busy = c.help = c.shown = true; c.extra = []; c.tip = null; sel = -1;
+    board.setArrows([]); refreshMarks();
+    msg(t('watch'), 'hint');
+    await sleep(500);
+    for (const u of c.e0.pv.slice(0, c.e0.mate > 0 ? 7 : 5)) {
+      if (ctrl !== c) return;
+      const m = c.pos.parse(u);
+      if (!m) break;
+      await doMove(c, m);
+      if (ctrl !== c) return;
+      await sleep(550);
+    }
+    if (ctrl === c) finish(t('solShown', { done: '' }));
+  };
+  c.keyNext = () => { if (c.solved) go(); };
+
+  draw();
+  // first the last move of the opponent: what does it want?
+  (async () => {
+    if (x.prev) {
+      await sleep(500);
+      if (ctrl !== c) return;
+      await doMove(c, c.pos.parse(x.o));
+      if (ctrl !== c) return;
+    }
+    c.busy = false;
+  })();
+}
+const QCLS = { b: 'cBlunder', m: 'cMistake', i: 'cInacc' };
+
+function practiceDone(S) {
+  const done = S.res.filter(r => r !== undefined).length, own = S.res.filter(r => r === true).length, n = practice.counts();
+  let ids = S.from ? [] : practice.next(PR_SET, { extra: S.extra, not: S.seen });
+  if (!ids.length && !S.from) ids = practice.next(PR_SET);   // what you skipped
+  const pos = ctrl ? ctrl.pos.clone() : new Position();
+  setCtrl({ pos, last: 0, canMove: () => false, baseMarks: () => [] });
+  board.finish(); board.sync(pos); board.setArrows([]); board.setMarks([]);
+  if (own) sound.win();
+  panel({
+    title: t(done ? 'bpDoneT' : 'hPractice'), sub: t('hPractice'), dots: S.L.map((y, j) => (S.res[j] === true ? 'on' : S.res[j] === false ? 'no' : '')),
+    body: `<p class="task">${esc(done ? t('bpDone', { a: own, b: done }) : t('bpSkipped'))}</p>` + (done > own ? `<p>${esc(t('bpDoneNo', { n: done - own }))}</p>` : '') +
+      `<p class="small">${esc(n.due ? t('bpMenuDue', { n: n.due }) : t('bpToday') + (n.later ? ' ' + nextBack(n.next) : ''))}</p>`,
+    ctl: [
+      { label: t(S.from ? 'bpToAnalysis' : 'bpStop'), cls: ids.length ? 'ghost' : 'go', fn: () => S.back() },
+      ids.length ? { label: t('bpMore', { n: ids.length }), cls: 'go', id: 'nextBtn', fn: () => startPractice(ids, { extra: S.extra, seen: S.seen }) } : null,
+    ],
+  });
 }
 
 // ---------- your level (rating) on the "Play the computer" screen ----------
@@ -1667,11 +1959,13 @@ async function init() {
     if (!$('challenges').classList.contains('hidden')) renderChallengeList();
     if (!$('free').classList.contains('hidden')) renderFree();
     if (!$('games').classList.contains('hidden')) renderGames();
+    if (!$('practice').classList.contains('hidden')) renderPractice();
   });
   $('goLessons').onclick = () => show('lessons');
   $('goChallenges').onclick = () => show('challenges');
   $('goFree').onclick = () => show('free');
   $('goGames').onclick = () => show('games');
+  $('goPractice').onclick = () => show('practice');
   for (const b of document.querySelectorAll('[data-back]')) b.onclick = () => show(b.dataset.back);
   $('vFlip').onclick = () => board && board.flip();
   $('vTop').onclick = () => { if (!board) return; board.topView(!board.isTop); $('vTop').classList.toggle('on', board.isTop); };
@@ -1704,6 +1998,6 @@ async function init() {
   $('loading').classList.add('hidden');
   show('menu');
   const sync0 = new Position(); board.sync(sync0);
-  if (isLocal) window.__chess = { get ctrl() { return ctrl; }, get board() { return board; }, openLesson, openChallenge, openFree, openReplay, show, store, games, LESSONS, CHALLENGES, clickSquare, ai, sound };
+  if (isLocal) window.__chess = { get ctrl() { return ctrl; }, get board() { return board; }, openLesson, openChallenge, openFree, openReplay, startPractice, show, store, games, practice, LESSONS, CHALLENGES, clickSquare, ai, sound };
 }
 init();
