@@ -4,13 +4,13 @@ import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN 
 // Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
 import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=8';
 import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=8';
-import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, LEARN, QUICK_MATE } from './coach.js?v=11';   // keep ?v= the same as V
-import { addGame, suggest, signed, START } from './rating.js?v=11';
-import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=11';
-import * as games from './games.js?v=11';
-import * as practice from './practice.js?v=11';
+import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, LEARN, QUICK_MATE } from './coach.js?v=12';   // keep ?v= the same as V
+import { addGame, suggest, signed, START } from './rating.js?v=12';
+import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=12';
+import * as games from './games.js?v=12';
+import * as practice from './practice.js?v=12';
 
-const V = '11';
+const V = '12';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -1459,6 +1459,14 @@ function openReplay(id, at = 0) {
 // =====================================================================================
 const PR_SET = 5;   // exercises in one go
 const GONE = { score: 0, mate: null, move: null, pv: [] };   // "engine result" of a finished game
+// the coach's reasons for an exercise, made again from the kept engine results, so a better text also reaches exercises collected earlier
+function whyAgain(x) {
+  try {
+    const p = analyseGame({ fen: x.fen, moves: [x.u], evals: [x.e0, x.e1], userSide: x.c }).plies[0];
+    if (p && isMistake(p.cat) && p.reasons.length) return p.reasons;
+  } catch (e) { console.warn(e); }
+  return x.r;
+}
 let prNote = null;   // what the search found: [text key, values]
 const nextBack = n => t('bpNext', { n });
 
@@ -1567,7 +1575,7 @@ function runExercise(S) {
     panel({
       title: t('hPractice'), sub: t('bpSub', { a: S.k + 1, b: S.L.length, g: g + gameDate(x.t) }), dots: dots(),
       body: after !== null
-        ? `<p class="task"><span class="vt ${QCLS[x.q] || QCLS.m}">${esc(t(QCLS[x.q] || QCLS.m))}</span>${fmt(t('bpInGame', { m: san(x.s) }))}</p><p>${fmt(x.r.filter(r => r && typeof r.k === 'string').map(say).join(' '))}</p>` +
+        ? `<p class="task"><span class="vt ${QCLS[x.q] || QCLS.m}">${esc(t(QCLS[x.q] || QCLS.m))}</span>${fmt(t('bpInGame', { m: san(x.s) }))}</p><p>${fmt(whyAgain(x).filter(r => r && typeof r.k === 'string').map(say).join(' '))}</p>` +
           (after ? `<p class="small">${esc(after)}</p>` : '')
         : `<p class="task">${fmt(t('bpTask', { c: col }))}</p><p class="small">${esc(t('bpAsk'))}</p><ol class="ask"><li>${esc(t('bpAsk1'))}</li><li>${esc(t('bpAsk2'))}</li><li>${esc(t('bpAsk3'))}</li></ol>`,
       ctl: ctl(),
