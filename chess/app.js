@@ -2,13 +2,14 @@
 import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN } from './rules.js';
 // lessons.js, i18n.js and lang-*.js carry ?v=: steps are matched by number, so they must always be the same version.
 // Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
-import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=6';
-import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=6';
-import { analyseGame, tipFor, isMistake, dangerFor, lookAhead } from './coach.js?v=8';   // keep ?v= the same as V
-import { addGame, suggest, signed, START } from './rating.js?v=8';
-import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=8';
+import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=7';
+import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=7';
+import { analyseGame, tipFor, isMistake, dangerFor, lookAhead } from './coach.js?v=9';   // keep ?v= the same as V
+import { addGame, suggest, signed, START } from './rating.js?v=9';
+import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=9';
+import * as games from './games.js?v=9';
 
-const V = '8';
+const V = '9';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -205,7 +206,7 @@ async function makeBoard() {
 }
 
 // ---------- screens ----------
-const SCREENS = ['menu', 'lessons', 'challenges', 'free', 'game'];
+const SCREENS = ['menu', 'lessons', 'challenges', 'free', 'games', 'game'];
 function show(id) {
   for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
   if (id !== 'game') setCtrl(null);
@@ -213,6 +214,7 @@ function show(id) {
   if (id === 'lessons') renderLessonList();
   if (id === 'challenges') renderChallengeList();
   if (id === 'free') { if (!link.open) link.msg = ''; drawFree(); renderFree(); checkServer({ quiet: true }); }
+  if (id === 'games') renderGames();
   if (id === 'game' && board) { board.resize(); }
 }
 let promoResolve = null;
@@ -729,6 +731,7 @@ function startGame(cfg) {
   const userTurn = cfg.side === 'b' ? BLACK : WHITE;
   const c = {
     cfg, pos: new Position(cfg.fen), last: 0, moves: [], sans: [], over: false, thinking: false, token: 0, hints: 0, undone: false, peeked: false,
+    gid: gameId(), kept: null,   // under "My games": its id there, and null (not yet), 'part' (not finished) or 'done'
     look: !!cfg.look, looked: !!cfg.look, view: null, prep: null,   // look ahead: on or off, ever used, the move you are looking at, what the engine knows
     canMove: () => !c.over && !c.thinking && !c.animating && !c.view && c.pos.turn === userTurn,
     baseMarks: () => { const x = c.view || c; return [...stdMarks(x.pos, x.last), ...c.extra]; }, extra: [],
@@ -791,6 +794,15 @@ function startGame(cfg) {
     const lb = $('gLook');
     if (lb) { lb.textContent = t(c.look ? 'laOn' : 'laOff'); lb.setAttribute('aria-pressed', c.look); lb.classList.toggle('on', c.look); lb.classList.toggle('hidden', c.over || !!c.view); }
   };
+  // keep a free game under "My games": s = the result, null while you are still playing (then only once there is something to see).
+  // After undo in a finished game, that result stays until the game is finished again.
+  const keepGame = s => {
+    if (cfg.kind !== 'free' || !c.moves.length || (s === null && (c.kept === 'done' || (!c.kept && myMoves() < QUIT_LOSS)))) return;
+    const m = c.moves.join(' ');
+    if (c.kept === 'done') { const g = games.find(c.gid); if (g && g.k && g.m !== m) c.gid = gameId(); }   // a finished game with a star stays as it was
+    games.record({ id: c.gid, t: Date.now(), l: cfg.level, c: cfg.side, m, s });
+    c.kept = s === null ? 'part' : 'done';
+  };
   const rated = () => cfg.kind === 'free' && !c.hints && !c.undone && !c.peeked && !c.looked;
   // one game for your level (finished, or stopped half way = a loss); also to the score server
   const countGame = s => {
@@ -813,6 +825,7 @@ function startGame(cfg) {
             c.over = true; c.thinking = false; c.token++;
             store.d.free.l++;
             countGame(0);
+            keepGame(0);
             c.counted = true;
             store.save();
             levelSync();
@@ -826,7 +839,7 @@ function startGame(cfg) {
   const gameInfo = () => ({
     fen: cfg.fen, moves: c.moves.slice(), side: cfg.side, kind: cfg.kind, over: c.over || c.pos.status().over,
     cache: c.analysis && c.analysis.key === c.moves.join(' ') ? c.analysis : null,
-    keep: a => { c.analysis = a; },
+    keep: a => { c.analysis = a; if (cfg.kind === 'free') games.keepAnalysis(c.gid, a.key, a.data.summary.acc, a.evals); },
     back: () => resume(),
   });
   const resume = () => {
@@ -845,6 +858,9 @@ function startGame(cfg) {
     const tok = c.token;
     c.extra = []; board.setArrows([]); msg('');
     c.moves.push(c.pos.uci(m)); c.sans.push(c.pos.san(m));
+    const q = c.pos.clone(); q.make(m);   // if this move ends the game, keep the result now: you may leave while it is still moving
+    const st = q.status();
+    keepGame(!st.over ? null : st.kind !== 'mate' ? 0.5 : st.winner === cfg.side ? 1 : 0);
     c.animating = true;
     if (shown) { c.pos.make(m); c.last = m; sel = -1; board.sync(c.pos); refreshMarks(); }
     else await doMove(c, m);
@@ -1044,6 +1060,7 @@ function startGame(cfg) {
     do { n--; } while (n > 0 && turnAt(n) !== userTurn);
     if (turnAt(n) !== userTurn) n = 0;
     c.moves = c.moves.slice(0, n); c.sans = c.sans.slice(0, n);
+    if (c.kept === 'part') keepGame(null);   // without the moves you took back
     c.pos = new Position(cfg.fen); c.last = 0;
     for (const u of c.moves) { const m = c.pos.parse(u); c.pos.make(m); c.last = m; }
     c.extra = []; c.tip = null; board.finish(); board.sync(c.pos); board.setArrows([]); refreshMarks();
@@ -1090,6 +1107,7 @@ function startGame(cfg) {
       } else { rate = t('rtEndNo'); rateDim = true; }
     }
     c.counted = true;   // a game counts once in the statistics, also after undo
+    keepGame(won ? 1 : lost ? 0 : 0.5);
     store.save();
     if (sendLevel) levelSync();   // to the score server, if this device has a name
     const nextCh = cfg.kind === 'challenge' && CHALLENGES[cfg.i + 1];
@@ -1100,6 +1118,7 @@ function startGame(cfg) {
         { label: t('bAnalyze'), cls: won && nextCh ? 'ghost' : 'go', fn: () => openAnalysis(gameInfo()) },
         { label: t(won ? 'bPlayAgain' : 'bTryAgain'), cls: 'ghost', fn: () => startGame(cfg) },
         !won ? { label: t('bUndoLast'), cls: 'ghost', fn: () => undo() } : null,
+        cfg.kind === 'free' && games.find(c.gid) ? starButton(c.gid) : null,
         { label: t('bLook'), cls: 'ghost', fn: () => closeOverlays() },
         { label: t('bMenu'), cls: 'ghost', fn: () => show('menu') },
       ],
@@ -1121,6 +1140,7 @@ function endDialog({ title, text, rate = '', rateDim = false, stars, buttons }) 
   for (const b of buttons) {
     if (!b) continue;
     const el = document.createElement('button'); el.className = b.cls; el.innerHTML = b.label; el.onclick = () => { closeOverlays(); b.fn(); };
+    if (b.wire) b.wire(el);   // a button that keeps the dialog open
     box.appendChild(el);
   }
   $('end').classList.remove('hidden');
@@ -1134,7 +1154,7 @@ const CAT_CLS = { great: 'cGreat', best: 'cBest', good: 'cGood', inacc: 'cInacc'
 const CAT_ARROW = { great: 'g', best: 'g', good: 'g', inacc: 'y', mistake: 'r', blunder: 'r' };
 const AN_OPTS = { timeMs: 8000, nodeLimit: 120000, maxDepth: 14 };
 
-// game: { fen, moves (uci), side, cache, keep(analysis), back() }
+// game: { fen, moves (uci), side, cache, evals (kept engine results), old (from "My games"), keep(analysis), back() }
 async function openAnalysis(game) {
   const start = new Position(game.fen);
   const userTurn = game.side === 'b' ? BLACK : WHITE;
@@ -1162,6 +1182,9 @@ async function openAnalysis(game) {
   // 1. the engine looks at every position (takes a while: show how far it is).
   // Without the moves before it: the engine treats a position that was seen once before as a draw.
   let A = game.cache && game.cache.data;
+  if (!A && game.evals) {
+    try { A = analyseGame({ fen: game.fen, moves: game.moves, evals: game.evals, userSide: game.side }); } catch (e) { console.warn(e); A = null; }
+  }
   if (!A) {
     const n = game.moves.length, evals = [];
     panel({ title: t('anTitle'), sub, body: `<p class="task" id="anProg"></p><div class="bar"><i id="anBar"></i></div>`, ctl: [back] });
@@ -1175,7 +1198,7 @@ async function openAnalysis(game) {
     }
     try { A = analyseGame({ fen: game.fen, moves: game.moves, evals, userSide: game.side }); }
     catch (e) { console.warn(e); $('anProg').textContent = t('anFail'); return; }
-    game.keep({ key: game.moves.join(' '), data: A });
+    game.keep({ key: game.moves.join(' '), data: A, evals });
   }
 
   const P = A.plies, S = A.summary;
@@ -1245,7 +1268,7 @@ async function openAnalysis(game) {
       { label: t('bNextMistake'), cls: 'ghost', disabled: nb < 0, fn: () => goto(nextMistake()) },
     ];
     if (cur >= P.length) {
-      panel({ title: t('anTitle'), sub, body: `<p class="task">${esc(t(game.over ? 'sOver' : 'anStopped'))}</p><p><button class="mini" id="anSum">${esc(t('bSummary'))}</button></p>${moveList()}`, ctl });
+      panel({ title: t('anTitle'), sub, body: `<p class="task">${esc(t(game.over ? 'sOver' : game.old ? 'gmStopped' : 'anStopped'))}</p><p><button class="mini" id="anSum">${esc(t('bSummary'))}</button></p>${moveList()}`, ctl });
       $('anSum').onclick = summary;
       wire();
       return;
@@ -1297,10 +1320,122 @@ async function openAnalysis(game) {
   summary();
 }
 
+// =====================================================================================
+// MY GAMES: look back at your last games against the computer (games.js), a star keeps a game for good
+// =====================================================================================
+const resOf = g => t(g.s === 1 ? 'rsW' : g.s === 0 ? 'rsL' : g.s === null ? 'gmOpen' : 'rsD');
+const gameName = g => resOf(g) + (Object.keys(LEVELS).includes(g.l) ? ' · ' + LEVELS[g.l].label : '');
+function gameDate(ms) {
+  const d = new Date(ms), o = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+  if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
+  return d.toLocaleString(lang(), o);
+}
+// a star button that shows and switches the star of one game (text: with words, else only the star)
+function wireStar(el, id, text = true, name = '') {
+  let last = 0;
+  const draw = () => {
+    const on = !!(games.find(id) || {}).k;
+    el.textContent = (on ? '★' : '☆') + (text ? ' ' + t(on ? 'gmKept' : 'gmKeep') : '');
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', on);
+    if (!text) { el.setAttribute('aria-label', t('gmKeep') + ': ' + name); el.title = t(on ? 'gmKept' : 'gmKeep'); }
+  };
+  el.onclick = e => {
+    if (e.detail > 0 && performance.now() - last < 400) return;   // a double tap must not switch it off again
+    last = performance.now();
+    games.star(id, !(games.find(id) || {}).k); draw();
+  };
+  draw();
+}
+const starButton = id => ({ label: '', cls: 'ghost star', fn: () => {}, wire: el => wireStar(el, id) });
+
+function renderGames() {
+  const L = games.list();
+  $('gamesInfo').textContent = t(L.length ? 'gmInfo' : 'gmNone', { n: games.RECENT });
+  $('gameList').innerHTML = L.map(g => {
+    const n = g.m.split(' ').length, mine = g.c === 'w' ? Math.ceil(n / 2) : Math.floor(n / 2);
+    const bits = [t(g.c === 'w' ? 'cWhite' : 'cBlack'), t('gmMoves', { n: mine }), gameDate(g.t)];
+    if (Number.isFinite(g.acc)) bits.push(t('anAcc', { n: g.acc }));
+    const cls = g.s === 1 ? 'gW' : g.s === 0 ? 'gL' : '', sign = g.s === 1 ? '✓' : g.s === 0 ? '✕' : g.s === null ? '…' : '½';
+    return `<div class="gmRow"><button class="item" data-g="${esc(g.id)}"><span class="num ${cls}" aria-hidden="true">${sign}</span><span class="it"><b>${esc(gameName(g))}</b><small>${esc(bits.join(' · '))}</small></span></button><button class="ghost sq star" data-star="${esc(g.id)}"></button></div>`;
+  }).join('');
+  for (const b of $('gameList').querySelectorAll('[data-g]')) b.onclick = () => openReplay(b.dataset.g);
+  for (const b of $('gameList').querySelectorAll('[data-star]')) { const g = L.find(x => x.id === b.dataset.star); wireStar(b, g.id, false, gameName(g) + ', ' + gameDate(g.t)); }
+}
+
+// play through a kept game; at: how many moves are on the board
+function openReplay(id, at = 0) {
+  const g = games.find(id);
+  if (!g) return show('games');
+  const pos = [new Position()], ms = [], sans = [];   // pos[i]: the position after i moves
+  for (const u of g.m.split(' ')) {
+    const p = pos[ms.length].clone(), m = p.parse(u);
+    if (!m) break;
+    const s = p.san(m);
+    if (!p.make(m)) break;
+    ms.push(m); sans.push(s); pos.push(p);
+  }
+  const n = ms.length, moves = g.m.split(' ').slice(0, n), over = pos[n].status().over;
+  let cur = Math.max(0, Math.min(n, at));
+  const c = { pos: pos[0].clone(), last: 0, token: 0, canMove: () => false, baseMarks: () => stdMarks(c.pos, c.last) };
+  show('game');
+  setCtrl(c);
+  board.finish(); board.setArrows([]); board.setSide(g.c);
+  const showPos = i => { board.finish(); c.pos = pos[i].clone(); c.last = i ? ms[i - 1] : 0; board.sync(c.pos); refreshMarks(); };
+  const cell = i => `<button class="mv${(i % 2 === 0) === (g.c === 'w') ? ' mine' : ''}" data-ply="${i + 1}">${esc(san(sans[i]))}</button>`;
+  let list = '<div class="moves ana">';
+  for (let j = 0; j < n; j += 2) list += `<span class="n">${j / 2 + 1}.</span>${cell(j)}${j + 1 < n ? cell(j + 1) : '<span></span>'}`;
+  panel({
+    title: gameName(g), sub: `${gameDate(g.t)} · ${t('gmYou', { c: t(g.c === 'w' ? 'whiteL' : 'blackL') })}`,
+    body: `<p><button class="mini star" id="rpStar"></button></p>${list}</div>`,
+    ctl: [
+      { label: '←', cls: 'ghost sq', aria: t('aBack'), fn: () => show('games') },
+      { label: '◀', cls: 'ghost sq', id: 'rpPrev', aria: t('laPrev'), fn: () => goto(cur - 1) },
+      { label: '▶', cls: 'go sq', id: 'rpNext', aria: t('laNext'), fn: () => goto(cur + 1, true) },
+      { label: t('bAnalyze'), cls: 'ghost', fn: () => openAnalysis({
+        fen: START_FEN, moves, side: g.c, kind: 'free', over, old: true, evals: n === g.m.split(' ').length ? games.analysisOf(id) : null,
+        keep: a => games.keepAnalysis(id, a.key, a.data.summary.acc, a.evals), back: () => openReplay(id, cur),
+      }) },
+    ],
+  });
+  wireStar($('rpStar'), id);
+  const text = () => {
+    let s = t('gmStart');
+    if (cur) {
+      const mine = (cur % 2 === 1) === (g.c === 'w');
+      s = t(mine ? 'laStepYou' : 'laStepOpp', { a: cur, b: n, c: t(cur % 2 === 1 ? 'white' : 'black'), m: san(sans[cur - 1]) });
+      if (cur === n) s += ' ' + (over ? resOf(g) + '.' : t('gmStopped'));
+    }
+    msg(s);   // above the buttons: stays in view while the move list scrolls
+    $('rpPrev').disabled = cur <= 0; $('rpNext').disabled = cur >= n;
+    for (const b of $('pBody').querySelectorAll('[data-ply]')) b.classList.toggle('on', +b.dataset.ply === cur);
+    const on = $('pBody').querySelector('.mv.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  };
+  // one step ahead is played on the board, every other jump is shown at once
+  const goto = async (i, animate = false) => {
+    i = Math.max(0, Math.min(n, i));
+    if (i === cur) return;
+    const tok = ++c.token, from = cur;
+    cur = i;
+    text();
+    if (animate && i === from + 1) {
+      showPos(from);
+      await doMove(c, ms[from]);
+      if (ctrl !== c || tok !== c.token) return;
+    }
+    showPos(cur);
+  };
+  for (const b of $('pBody').querySelectorAll('[data-ply]')) b.onclick = () => goto(+b.dataset.ply);
+  c.keyNext = () => goto(cur + 1, true);
+  c.keyPrev = () => goto(cur - 1);
+  showPos(cur);
+  text();
+}
+
 // ---------- your level (rating) on the "Play the computer" screen ----------
-const resOf = g => t(g.s === 1 ? 'rsW' : g.s === 0 ? 'rsL' : 'rsD');
 function renderFree() {
   const E = store.d.elo, box = $('levelCard');
+  $('goGames').textContent = t('mGames') + (games.list().length ? ` (${games.list().length})` : '');
   $('lvlInfo').textContent = Object.values(LEVELS).map(L => `${L.label} ≈ ${L.rating}`).join(' · ');
   // a new drawing keeps what you typed, the open table and the focus
   const keep = { name: $('rtName') && $('rtName').value, code: $('rtCodeIn') && $('rtCodeIn').value };
@@ -1531,10 +1666,12 @@ async function init() {
     if (!$('lessons').classList.contains('hidden')) renderLessonList();
     if (!$('challenges').classList.contains('hidden')) renderChallengeList();
     if (!$('free').classList.contains('hidden')) renderFree();
+    if (!$('games').classList.contains('hidden')) renderGames();
   });
   $('goLessons').onclick = () => show('lessons');
   $('goChallenges').onclick = () => show('challenges');
   $('goFree').onclick = () => show('free');
+  $('goGames').onclick = () => show('games');
   for (const b of document.querySelectorAll('[data-back]')) b.onclick = () => show(b.dataset.back);
   $('vFlip').onclick = () => board && board.flip();
   $('vTop').onclick = () => { if (!board) return; board.topView(!board.isTop); $('vTop').classList.toggle('on', board.isTop); };
@@ -1567,6 +1704,6 @@ async function init() {
   $('loading').classList.add('hidden');
   show('menu');
   const sync0 = new Position(); board.sync(sync0);
-  if (isLocal) window.__chess = { get ctrl() { return ctrl; }, get board() { return board; }, openLesson, openChallenge, openFree, show, store, LESSONS, CHALLENGES, clickSquare, ai, sound };
+  if (isLocal) window.__chess = { get ctrl() { return ctrl; }, get board() { return board; }, openLesson, openChallenge, openFree, openReplay, show, store, games, LESSONS, CHALLENGES, clickSquare, ai, sound };
 }
 init();

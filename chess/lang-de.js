@@ -209,6 +209,14 @@ export const DE = {
     laSumBack: 'So holst du dir etwas zurück, aber nicht alles, was du verloren hast.',
     laSumEven: 'So gewinnt niemand Material.',
     rtNoCountLook: 'Diese Partie zählt nicht für dein Niveau: 👁 Vorausschauen ist an.',
+
+    // ---------- meine Partien ----------
+    mGames: '📜 Meine Partien', hGames: 'Meine Partien',
+    gmInfo: 'Deine letzten {n} Partien werden hier automatisch gespeichert. Tippe auf ☆, um eine Partie dauerhaft zu behalten. Sie sind nur auf diesem Gerät.',
+    gmNone: 'Noch keine Partien. Spiele gegen den Computer: Deine letzten {n} Partien stehen dann hier und du kannst sie noch einmal ansehen.',
+    gmOpen: 'Nicht beendet', gmMoves: v => `${v.n} ${v.n === 1 ? 'Zug' : 'Züge'}`, gmYou: 'du hast {c} gespielt',
+    gmKeep: 'Partie behalten', gmKept: 'Wird behalten',
+    gmStart: 'Der Anfang der Partie. Drücke ▶, um sie Zug für Zug nachzuspielen.', gmStopped: 'Hier wurde die Partie abgebrochen.',
   },
 
   chapters: [

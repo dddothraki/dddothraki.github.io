@@ -1,9 +1,9 @@
 // Dddothraki 3D-Chess: languages (English, Dutch, German).
 // English texts live in app.js / lessons.js; lang-nl.js and lang-de.js hold the translations.
 // Choice: ?lang=nl in the link, else what you picked before (localStorage 'dddchess.lang'), else the device language.
-import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=6';   // same URL as in app.js
-import { NL } from './lang-nl.js?v=6';
-import { DE } from './lang-de.js?v=6';
+import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=7';   // same URL as in app.js
+import { NL } from './lang-nl.js?v=7';
+import { DE } from './lang-de.js?v=7';
 
 export const LANGS = ['en', 'nl', 'de'];
 const PACKS = { nl: NL, de: DE };
@@ -222,6 +222,14 @@ const EN = {
   laSumBack: 'So you take something back, but not everything you lost.',
   laSumEven: 'So nobody wins material.',
   rtNoCountLook: 'This game does not count for your level: 👁 Look ahead is on.',
+
+  // ---------- my games: look back at earlier games ----------
+  mGames: '📜 My games', hGames: 'My games',
+  gmInfo: 'Your last {n} games stay here by themselves. Tap ☆ to keep a game for good. They are only on this device.',
+  gmNone: 'No games yet. Play against the computer: your last {n} games will be here, so you can look back at them.',
+  gmOpen: 'Not finished', gmMoves: v => `${v.n} move${v.n === 1 ? '' : 's'}`, gmYou: 'you played {c}',
+  gmKeep: 'Keep this game', gmKept: 'Kept',
+  gmStart: 'The start of the game. Press ▶ to play it move by move.', gmStopped: 'The game stopped here.',
 };
 export const UI_EN = EN;   // for the translation checker
 

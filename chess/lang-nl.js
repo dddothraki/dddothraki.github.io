@@ -209,6 +209,14 @@ export const NL = {
     laSumBack: 'Zo pak je iets terug, maar niet alles wat je verloor.',
     laSumEven: 'Zo wint niemand materiaal.',
     rtNoCountLook: 'Deze partij telt niet mee voor je niveau: 👁 Vooruitkijken staat aan.',
+
+    // ---------- mijn partijen ----------
+    mGames: '📜 Mijn partijen', hGames: 'Mijn partijen',
+    gmInfo: 'Je laatste {n} partijen blijven hier vanzelf staan. Tik op ☆ om een partij voorgoed te bewaren. Ze staan alleen op dit apparaat.',
+    gmNone: 'Nog geen partijen. Speel tegen de computer: je laatste {n} partijen komen hier te staan, zodat je ze kunt terugkijken.',
+    gmOpen: 'Niet afgemaakt', gmMoves: v => `${v.n} zet${v.n === 1 ? '' : 'ten'}`, gmYou: 'je speelde met {c}',
+    gmKeep: 'Bewaar deze partij', gmKept: 'Bewaard',
+    gmStart: 'Het begin van de partij. Druk op ▶ om hem zet voor zet na te spelen.', gmStopped: 'Hier is de partij gestopt.',
   },
 
   chapters: [
