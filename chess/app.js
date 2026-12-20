@@ -4,13 +4,13 @@ import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN 
 // Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
 import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=8';
 import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=8';
-import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, LEARN, QUICK_MATE } from './coach.js?v=10';   // keep ?v= the same as V
-import { addGame, suggest, signed, START } from './rating.js?v=10';
-import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=10';
-import * as games from './games.js?v=10';
-import * as practice from './practice.js?v=10';
+import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, LEARN, QUICK_MATE } from './coach.js?v=11';   // keep ?v= the same as V
+import { addGame, suggest, signed, START } from './rating.js?v=11';
+import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=11';
+import * as games from './games.js?v=11';
+import * as practice from './practice.js?v=11';
 
-const V = '10';
+const V = '11';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');

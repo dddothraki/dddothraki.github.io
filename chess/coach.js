@@ -62,6 +62,8 @@ function playLine(pos, line, turn, maxPlies = 8) {
 }
 
 // the biggest piece of `side` taken in a line (only pieces that are worth at most `limit` + 1, so a trade is not named as a loss)
+// the value of what move m takes itself: after Kxd3 hxg4 you lose your queen, also when the knight you took makes the sum smaller
+const takes = (pos, m) => (mFlag(m) === 2 ? 1 : VAL[pos.b[mTo(m)] & 7] || 0);
 function bigTaken(taken, side, limit) {
   let best = 0;
   for (const x of taken) if (x.side === side && VAL[x.t] > VAL[best] && VAL[x.t] <= limit + 1) best = x.t;
@@ -203,7 +205,7 @@ function explain(ply, pos, evals, moves, plies) {
     } else if (!real) {
       R.push({ k: ply.cat === 'inacc' ? 'rInacc' : 'rWorse' });
     } else if (loss >= 2) {
-      const y = bigTaken(r.taken, mover, loss);
+      const y = bigTaken(r.taken, mover, loss + takes(P, m));
       const replySan = reply ? A.san(reply) : null;
       if (reply && isForkAfter(A, reply)) { R.push({ k: 'rForkAgainst', v: { m: replySan, c: sideOf(them) } }); ply.learn = 'fork'; }
       else if (y && reply && mTo(reply) === to && (A.b[to] & 7) === y && !A.attackers(to, mover).length) { R.push({ k: 'rHangs', v: { y, sq: sqName(to), c: sideOf(them) } }); ply.learn = 'hanging'; }
@@ -381,7 +383,7 @@ export function lookAhead({ fen, prev, move, e0, e1, st }) {
     else R.push({ k: isBest || (e0.mate !== null && e0.mate > 0 && -e1.mate <= e0.mate - 1) ? 'rBest' : 'rGood' }, { k: 'rMateComing', v: { n: -e1.mate } });
   } else if (worse >= 80 && loss >= 1 && rep) {
     // this costs something, also when you were already far ahead or behind
-    const y = bigTaken(r.taken, us, loss);
+    const y = bigTaken(r.taken, us, loss + takes(P, m));
     named = true;
     if (loss >= 2 && isForkAfter(A, rep)) R.push({ k: 'rForkAgainst', v: { m: repSan, c: opp } });
     else if (y && mTo(rep) === to && (A.b[to] & 7) === y && !A.attackers(to, us).length) { R.push({ k: 'rHangs', v: { y, sq: sqName(to), c: opp } }); }
