@@ -1,9 +1,9 @@
 // Dddothraki 3D-Chess: languages (English, Dutch, German).
 // English texts live in app.js / lessons.js; lang-nl.js and lang-de.js hold the translations.
 // Choice: ?lang=nl in the link, else what you picked before (localStorage 'dddchess.lang'), else the device language.
-import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=4';   // same URL as in app.js
-import { NL } from './lang-nl.js?v=4';
-import { DE } from './lang-de.js?v=4';
+import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=5';   // same URL as in app.js
+import { NL } from './lang-nl.js?v=5';
+import { DE } from './lang-de.js?v=5';
 
 export const LANGS = ['en', 'nl', 'de'];
 const PACKS = { nl: NL, de: DE };
@@ -156,6 +156,42 @@ const EN = {
   tCalm: 'No direct danger. Find a move that makes one of your pieces more active.',
   tLookPiece: 'Look at {y} on {sq}.', tTry: '💡 Try **{m}** (blue arrow).',
   yMate: 'It is checkmate!', yMateIn: 'It leads to mate in {n}.', yFork: 'It is a fork.', yWins: 'It wins {a}.', yWinsMat: 'It wins material.',
+
+  // ---------- your level (rating) ----------
+  menuFreeLevel: '🏅 Level {r} · won {w} · lost {l} · draw {d}',
+  rtTitle: '🏅 Your level',
+  rtNone: 'Play a game against the computer without 💡 Hint and ↶ Undo. Then you get your first rating (you start at {r}).',
+  rtDelta: v => `${v.d} over the last ${v.n === 1 ? 'game' : v.n + ' games'}`,
+  rtGames: v => `${v.n} game${v.n === 1 ? '' : 's'} counted`,
+  rtSuggest: 'Tip: **{l}** suits your level best now.',
+  rtTable: 'All games and how it works', rtColRes: 'Result', rtColLvl: 'Your level',
+  rsW: 'Won', rsL: 'Lost', rsD: 'Draw',
+  rtAbout: 'An estimate in Elo points, like on chess websites (not an official FIDE rating). It goes up when you win, more against a stronger computer. Games with 💡 Hint or ↶ Undo do not count. Stopping a game after 5 moves counts as a loss.',
+  rtGame: 'game {n}', rtStart: 'start', rtTip: 'game {n} · {res} vs {l}',
+  rtChartAria: v => `Your level over ${v.n} ${v.n === 1 ? 'game' : 'games'}, now ${v.r}.`,
+  rtProv: 'Provisional: your level settles after 10 games',
+  rtCounted: '🏅 This game already counted for your level.',
+  rtCountsQuit: '🏅 This game counts for your level. Stopping now counts as a loss.',
+  rtQuitT: 'Stop this game?', rtQuit: 'This game counts for your level. If you stop now, it counts as a loss.',
+  rtKeep: 'Keep playing', rtResign: 'Stop (counts as a loss)',
+  rtEndNo: 'This game did not count for your level.',
+  // the same level on all your devices (name + name code, like the other DDD games)
+  rtLinkBtn: '🔗 Same level on your phone and PC',
+  rtLinkHelp: 'Use the same name and name code as in Polder Dash and the other DDD games. Then your level is the same on all your devices. New here? Pick a name and leave the code empty.',
+  rtNamePh: 'Your name', rtCodePh: 'Name code (if you have one)', rtSave: 'Save', rtCancel: 'Cancel',
+  rtPriv: "🙈 Don't use your real name.",
+  rtLinked: '🔗 Saved under the name **{n}**.', rtShowCode: 'show name code', rtHideCode: 'hide code', rtChange: 'other name',
+  rtCodeHint: 'On your other phone or PC: open 3D-Chess, tap 🔗 and enter this name and code. Keep the code secret, like a password.',
+  rtPending: v => (v.n === 1 ? '1 game still has to be sent (no connection).' : `${v.n} games still have to be sent (no connection).`),
+  rtBusy: 'Connecting…', rtWelcome: 'Linked! Your level is now saved under {n}.',
+  rtWrongCode: "That code doesn't match this name.",
+  rtTaken: 'This name is taken. Is it yours? Then enter your name code too. Not yours? Pick another name.',
+  rtBadName: 'Pick another name: 3–12 letters or numbers, nothing rude.',
+  rtBadCode: 'A name code has 8 letters and numbers, like ABCD-2345.',
+  rtSlow: 'Too many tries. Try again later.', rtOffline: 'No connection. Try again later.',
+  rtCounts: '🏅 This game counts for your level (no 💡 Hint or ↶ Undo).',
+  rtNoCount: 'This game no longer counts for your level: you used 💡 Hint, ↶ Undo or the analysis.',
+  rtEnd: '🏅 Your level: {a} → {b} ({d})',
 };
 export const UI_EN = EN;   // for the translation checker
 

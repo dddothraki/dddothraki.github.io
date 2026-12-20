@@ -104,6 +104,43 @@
   #gCount { color:var(--muted); }
   .moves { display:grid; grid-template-columns:auto 1fr 1fr; gap:2px 10px; font-size:14.5px; max-height:none; }
   .moves .n { color:var(--muted); }
+  /* ---------- your level (rating) ---------- */
+  #levelCard { background:#17252f; border:1px solid rgba(255,255,255,.1); border-radius:14px; padding:12px 14px 8px; text-align:left; }
+  .rtHead { font-size:12px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--muted); }
+  .rtRow { display:flex; align-items:flex-end; gap:12px; margin-top:2px; }
+  .rtNum { font-size:48px; font-weight:900; line-height:1; color:#fff; }
+  .rtDelta { color:var(--muted); font-size:13px; font-weight:700; padding-bottom:3px; line-height:1.35; }
+  .rtChart { position:relative; margin:10px 0 2px; }
+  .rtChart svg { display:block; width:100%; height:auto; touch-action:pan-y; outline:none; }
+  .rtChart svg:focus-visible { outline:2px solid #6fb7ff; outline-offset:2px; border-radius:4px; }
+  .rtGrid { stroke:rgba(255,255,255,.08); stroke-width:1; }
+  .rtAxis { fill:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
+  .rtRef { stroke:var(--muted); stroke-width:1.5; stroke-dasharray:6 4; opacity:.75; }
+  .rtRefT { fill:var(--muted); font-size:11px; font-weight:700; }
+  .rtLine { fill:none; stroke:var(--gold); stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
+  .rtCross { stroke:rgba(255,255,255,.35); stroke-width:1; }
+  .rtDot { fill:var(--gold); stroke:#17252f; stroke-width:2; }
+  .rtTip { position:absolute; pointer-events:none; background:#0b1117; border:1px solid rgba(255,255,255,.18); border-radius:8px; padding:5px 9px; font-size:12.5px; white-space:nowrap; color:var(--muted); transform:translate(-50%, -100%); z-index:1; }
+  .rtTip b { display:block; color:#fff; font-size:15px; }
+  .rtTable summary { cursor:pointer; color:var(--muted); font-size:13px; font-weight:700; margin-top:4px; }
+  .rtTable table { width:100%; border-collapse:collapse; font-size:13px; margin-top:6px; font-variant-numeric:tabular-nums; }
+  .rtTable th, .rtTable td { padding:3px 4px; text-align:left; border-bottom:1px solid rgba(255,255,255,.06); }
+  .rtTable th { color:var(--muted); font-weight:700; }
+  #endRate { color:#fff; font-weight:800; margin:-6px 0 14px; }
+  #endRate.dim { color:var(--muted); font-weight:600; }
+  .rtLinkP { margin:10px 0 2px; }
+  .rtLink { margin-top:10px; font-size:13px; color:var(--muted); line-height:1.5; }
+  .rtLink b { color:#fff; }
+  .linkish { background:none; border:0; padding:2px 0; color:var(--blue); text-decoration:underline; font:inherit; cursor:pointer; box-shadow:none; }
+  .rtCode { margin-top:6px; }
+  .rtCode b { font-size:18px; letter-spacing:2px; font-family:ui-monospace, Consolas, monospace; }
+  .rtForm { margin-top:10px; display:grid; gap:8px; }
+  .rtForm p { margin:0; }
+  .rtForm input { font:inherit; font-size:16px; padding:9px 11px; border-radius:10px; border:1px solid rgba(255,255,255,.22); background:var(--bg); color:#fff; width:100%; box-sizing:border-box; }
+  .rtForm .acts { display:flex; gap:8px; }
+  .rtMsg { font-size:13px; margin:6px 0 0; }
+  .rtMsg.good { color:var(--green); }
+  .rtMsg.bad { color:#ff9b8a; }
   /* ---------- the coach: analysis and tips ---------- */
   .mini { font-size:14px; padding:7px 12px; border-radius:10px; background:rgba(255,255,255,.07); color:#dfe6ea; border:1px solid rgba(255,255,255,.16); }
   .cGreat { --c:#4aa3ff; } .cBest { --c:#57c26a; } .cGood { --c:#9fcf94; } .cInacc { --c:#f2c14e; } .cMistake { --c:#f08a3c; } .cBlunder { --c:#e2483b; }
@@ -211,8 +248,10 @@
 <div id="free" class="screen hidden">
   <div class="col">
     <div class="head"><button class="ghost sq" data-back="menu" data-i18n-aria="aBack" aria-label="Back">←</button><h2 data-i18n="hFree">Play the computer</h2></div>
+    <div id="levelCard"></div>
     <div class="label" data-i18n="lComputer">Computer</div>
     <div class="opts" id="levels"><button data-l="easy" data-i18n="easy">Easy</button><button data-l="medium" data-i18n="medium">Medium</button><button data-l="hard" data-i18n="hard">Hard</button></div>
+    <p class="small" id="lvlInfo" style="margin:-4px 0 0"></p>
     <div class="label" data-i18n="lYouPlay">You play</div>
     <div class="opts" id="colors"><button data-c="w" data-i18n="cWhite">♔ White</button><button data-c="b" data-i18n="cBlack">♚ Black</button><button data-c="random" data-i18n="cRandom">🎲 Random</button></div>
     <button id="freeStart" class="go big" style="margin-top:10px;text-align:center" data-i18n="freeStart">▶ Start the game</button>
@@ -241,10 +280,10 @@
   <div class="sheet"><button data-t="5" data-i18n-aria="pQ" aria-label="Queen">♛</button><button data-t="4" data-i18n-aria="pR" aria-label="Rook">♜</button><button data-t="3" data-i18n-aria="pB" aria-label="Bishop">♝</button><button data-t="2" data-i18n-aria="pN" aria-label="Knight">♞</button></div>
 </div>
 <div id="end" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="endTitle">
-  <div class="sheet"><div id="endStars"></div><h2 id="endTitle"></h2><p id="endText"></p><div id="endBtns"></div></div>
+  <div class="sheet"><div id="endStars"></div><h2 id="endTitle"></h2><p id="endText"></p><p id="endRate" class="hidden"></p><div id="endBtns"></div></div>
 </div>
 
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 <script>
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

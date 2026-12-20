@@ -600,8 +600,12 @@ export const CHALLENGES = [
 ];
 
 // Free games against the computer
+// rating: the level's strength in Elo points, for your level (rating.js). Measured by letting the levels play each other
+// (tools/chess/levels.mjs in the notes): easy-medium about 800 and medium-hard about 640 Elo apart (2026-12-20).
+// Engine-vs-engine gaps are larger than against people, so they are scaled down (x 0.6).
+// The score server (leaderboard, CHESS_LEVELS) uses the same numbers: change them there too.
 export const LEVELS = {
-  easy: { label: 'Easy', ai: { timeMs: 300, maxDepth: 2, noise: 140 } },
-  medium: { label: 'Medium', ai: { timeMs: 500, maxDepth: 4, noise: 40 } },
-  hard: { label: 'Hard', ai: { timeMs: 1500, noise: 0 } },
+  easy: { label: 'Easy', rating: 700, ai: { timeMs: 300, maxDepth: 2, noise: 140 } },
+  medium: { label: 'Medium', rating: 1200, ai: { timeMs: 500, maxDepth: 4, noise: 40 } },
+  hard: { label: 'Hard', rating: 1600, ai: { timeMs: 1500, noise: 0 } },
 };

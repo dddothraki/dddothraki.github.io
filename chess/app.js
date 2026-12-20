@@ -2,11 +2,13 @@
 import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN } from './rules.js';
 // lessons.js, i18n.js and lang-*.js carry ?v=: steps are matched by number, so they must always be the same version.
 // Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
-import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=4';
-import { t, san, setLang, onLang, applyPage } from './i18n.js?v=4';
-import { analyseGame, tipFor, isMistake } from './coach.js?v=6';   // keep ?v= the same as V
+import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=5';
+import { t, san, setLang, onLang, applyPage } from './i18n.js?v=5';
+import { analyseGame, tipFor, isMistake } from './coach.js?v=7';   // keep ?v= the same as V
+import { addGame, suggest, signed, START } from './rating.js?v=7';
+import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=7';
 
-const V = '6';
+const V = '7';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -31,10 +33,20 @@ function say(r) {
 
 // ---------- saved progress ----------
 const KEY = 'dddchess.v1';
+// your level as saved here or sent by the server: odd data counts as "no games yet"
+function cleanElo(e) {
+  const hist = e && Array.isArray(e.hist) ? e.hist.filter(g => g && typeof g === 'object' && Number.isFinite(g.r) && Number.isFinite(g.d)) : [];
+  if (!hist.length || !Number.isFinite(e.r)) return { r: null, n: 0, hist: [] };
+  return { r: Math.round(e.r), n: Math.max(hist.length, Number.isInteger(e.n) ? e.n : 0), hist };
+}
+const QUIT_LOSS = 5;   // leaving a game that counts, after this many of your moves, is a loss
 const store = (() => {
   let d = {};
   try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { d = {}; }
   d.lessons = d.lessons || {}; d.ch = d.ch || {}; d.free = d.free || { w: 0, l: 0, d: 0 };
+  d.elo = cleanElo(d.elo);   // your level (rating.js)
+  // games the score server has not confirmed yet (account.js)
+  d.eloOut = Array.isArray(d.eloOut) ? d.eloOut.filter(g => g && typeof g.id === 'string' && LEVELS[g.l] && [0, 0.5, 1].includes(g.s) && (g.nm === undefined || typeof g.nm === 'string')) : [];
   return {
     d,
     save() { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} },
@@ -200,6 +212,7 @@ function show(id) {
   if (id === 'menu') renderMenu();
   if (id === 'lessons') renderLessonList();
   if (id === 'challenges') renderChallengeList();
+  if (id === 'free') { if (!link.open) link.msg = ''; renderFree(); checkServer({ quiet: true }); }
   if (id === 'game' && board) { board.resize(); }
 }
 let promoResolve = null;
@@ -216,7 +229,7 @@ function renderMenu() {
   $('mLessons').textContent = t('menuLessons', { n: LESSONS.length, d: done });
   $('mChallenges').textContent = t('menuChallenges', { n: CHALLENGES.length, s: totalStars(), m: CHALLENGES.length * 3 });
   const f = store.d.free;
-  $('mFree').textContent = f.w + f.l + f.d ? t('menuFreeStats', f) : t('menuFreeSub');
+  $('mFree').textContent = store.d.elo.n ? t('menuFreeLevel', { r: store.d.elo.r, w: f.w, l: f.l, d: f.d }) : f.w + f.l + f.d ? t('menuFreeStats', f) : t('menuFreeSub');
   const ni = nextLessonIndex();
   const cont = $('continue');
   if (ni >= 0) { cont.innerHTML = `${esc(t(ni === 0 ? 'startFirst' : 'cont'))}<small>${ni + 1}. ${esc(LESSONS[ni].title)}</small>`; cont.onclick = () => openLesson(ni); }
@@ -705,7 +718,7 @@ function openFree(level, color) {
 function startGame(cfg) {
   const userTurn = cfg.side === 'b' ? BLACK : WHITE;
   const c = {
-    cfg, pos: new Position(cfg.fen), last: 0, moves: [], sans: [], over: false, thinking: false, token: 0, hints: 0,
+    cfg, pos: new Position(cfg.fen), last: 0, moves: [], sans: [], over: false, thinking: false, token: 0, hints: 0, undone: false, peeked: false,
     canMove: () => !c.over && !c.thinking && !c.animating && c.pos.turn === userTurn,
     baseMarks: () => [...stdMarks(c.pos, c.last), ...c.extra], extra: [],
   };
@@ -733,19 +746,19 @@ function startGame(cfg) {
     const goal = cfg.kind === 'challenge' ? `<p class="task">${fmt(cfg.ch.text)}</p>${starsLine()}` : `<p class="task">${esc(t('freeGoal', { l: LEVELS[cfg.level].label.toLowerCase(), c: col }))}</p>`;
     panel({
       title: cfg.kind === 'challenge' ? cfg.ch.title : t('gameTitle', { l: LEVELS[cfg.level].label }), sub: cfg.kind === 'challenge' ? t('chSub', { n: cfg.i + 1, m: CHALLENGES.length, c: col }) : t('freeSub'),
-      body: `${goal}<div class="statusRow"><span id="gStatus"></span><span id="gCount"></span></div><div id="gMoves">${moveList()}</div>` +
+      body: `${goal}${cfg.kind === 'free' ? '<p class="small" id="gRated"></p>' : ''}<div class="statusRow"><span id="gStatus"></span><span id="gCount"></span></div><div id="gMoves">${moveList()}</div>` +
         `<p><button id="gAna" class="mini hidden">${esc(t('bAnalyzeNow'))}</button></p>`,
       ctl: ctlNow(),
     });
-    $('gAna').onclick = () => openAnalysis(gameInfo());
+    $('gAna').onclick = () => { if (!c.over) c.peeked = true; openAnalysis(gameInfo()); };
     status();
   };
   // the buttons under the panel: during the game, or after it (then the analysis takes the place of hint and undo)
   const ctlNow = () => [
-    { label: '←', cls: 'ghost sq', fn: () => show(cfg.kind === 'challenge' ? 'challenges' : 'free') },
+    { label: '←', cls: 'ghost sq', fn: () => quit(() => show(cfg.kind === 'challenge' ? 'challenges' : 'free')) },
     c.over ? { label: t('bAnalyze'), cls: 'go', fn: () => openAnalysis(gameInfo()) } : { label: t('bHint'), cls: 'ghost', id: 'hintBtn', fn: () => hint() },
     c.over ? null : { label: t('bUndo'), cls: 'ghost', id: 'undoBtn', fn: () => undo() },
-    { label: t('bRestart'), cls: 'ghost', fn: () => startGame(cfg) },
+    { label: t('bRestart'), cls: 'ghost', fn: () => quit(() => startGame(cfg)) },
   ];
   const status = () => {
     const s = $('gStatus'); if (!s) return;
@@ -758,8 +771,41 @@ function startGame(cfg) {
     $('gMoves').innerHTML = moveList();
     const pb = $('pBody'); if (c.sans.length) pb.scrollTop = pb.scrollHeight;
     if ($('undoBtn')) $('undoBtn').disabled = !c.moves.length;
+    // a free game counts for your level without hint, undo or a look at the analysis
+    if ($('gRated')) $('gRated').textContent = c.over ? '' : t(c.levelCounted ? 'rtCounted' : !rated() ? 'rtNoCount' : myMoves() >= QUIT_LOSS ? 'rtCountsQuit' : 'rtCounts');
     // a free game can be stopped and analysed half way
     if ($('gAna')) $('gAna').classList.toggle('hidden', c.over || cfg.kind !== 'free' || myMoves() < 3);
+  };
+  const rated = () => cfg.kind === 'free' && !c.hints && !c.undone && !c.peeked;
+  // one game for your level (finished, or stopped half way = a loss); also to the score server
+  const countGame = s => {
+    const g = { id: gameId(), l: cfg.level, s, c: cfg.side, t: Date.now(), nm: linkedName().toLowerCase() };   // nm: '' = no name yet
+    const r = addGame(store.d.elo, LEVELS[cfg.level].rating, s, g);
+    store.d.eloOut = store.d.eloOut.concat([g]).slice(-300);
+    c.levelCounted = true;
+    return r;
+  };
+  // leaving a game that counts, after a few of your moves, is a loss (like resigning): ask first
+  const atStake = () => cfg.kind === 'free' && !c.over && !c.counted && !c.pos.status().over && rated() && myMoves() >= QUIT_LOSS;
+  const quit = go => {
+    if (!atStake()) return go();
+    endDialog({
+      title: t('rtQuitT'), text: t('rtQuit'), stars: -1,
+      buttons: [
+        { label: esc(t('rtKeep')), cls: 'go', fn: () => {} },
+        { label: esc(t('rtResign')), cls: 'ghost', fn: () => {
+          if (ctrl === c && atStake()) {
+            c.over = true; c.thinking = false; c.token++;
+            store.d.free.l++;
+            countGame(0);
+            c.counted = true;
+            store.save();
+            levelSync();
+          }
+          go();
+        } },
+      ],
+    });
   };
   // what the analysis needs; it can bring you back to this game
   const gameInfo = () => ({
@@ -835,6 +881,7 @@ function startGame(cfg) {
     if (!data) return msg('');
     c.hints++;   // one tip per position counts as one hint
     c.tip = { key, step: 1, data };
+    status();    // the game no longer counts for your level
     showTip();
   };
   const showTip = () => {
@@ -853,6 +900,7 @@ function startGame(cfg) {
   };
   const undo = () => {
     if (!c.moves.length) return;
+    if (myMoves() > 0) c.undone = true;
     c.token++;
     c.thinking = false; c.over = false; c.animating = false;
     sel = -1;
@@ -899,11 +947,21 @@ function startGame(cfg) {
       text = `${why} ${cfg.kind === 'challenge' ? t('mustWin') : ''}`;
       if (cfg.kind === 'free' && !c.counted) store.d.free.d++;
     }
+    // your level: a finished free game without hint, undo or analysis, once
+    let rate = '', rateDim = false, sendLevel = false;
+    if (cfg.kind === 'free' && !c.counted) {
+      if (rated()) {
+        const r = countGame(won ? 1 : lost ? 0 : 0.5);
+        rate = t('rtEnd', { a: r.r0, b: r.r1, d: signed(r.d) });
+        sendLevel = true;
+      } else { rate = t('rtEndNo'); rateDim = true; }
+    }
     c.counted = true;   // a game counts once in the statistics, also after undo
     store.save();
+    if (sendLevel) levelSync();   // to the score server, if this device has a name
     const nextCh = cfg.kind === 'challenge' && CHALLENGES[cfg.i + 1];
     endDialog({
-      title, text, stars: won && cfg.kind === 'challenge' ? stars : -1,
+      title, text, rate, rateDim, stars: won && cfg.kind === 'challenge' ? stars : -1,
       buttons: [
         won && nextCh ? { label: t('bNextCh'), cls: 'go', fn: () => openChallenge(cfg.i + 1) } : null,
         { label: t('bAnalyze'), cls: won && nextCh ? 'ghost' : 'go', fn: () => openAnalysis(gameInfo()) },
@@ -919,9 +977,12 @@ function startGame(cfg) {
   if (c.pos.turn !== userTurn) computer();
 }
 
-function endDialog({ title, text, stars, buttons }) {
+function endDialog({ title, text, rate = '', rateDim = false, stars, buttons }) {
   $('endTitle').textContent = title;
   $('endText').textContent = text;
+  $('endRate').textContent = rate;
+  $('endRate').classList.toggle('hidden', !rate);
+  $('endRate').classList.toggle('dim', rateDim);
   $('endStars').innerHTML = stars >= 0 ? `${'★'.repeat(stars)}<i>${'★'.repeat(3 - stars)}</i>` : '';
   const box = $('endBtns'); box.innerHTML = '';
   for (const b of buttons) {
@@ -1103,6 +1164,202 @@ async function openAnalysis(game) {
   summary();
 }
 
+// ---------- your level (rating) on the "Play the computer" screen ----------
+const resOf = g => t(g.s === 1 ? 'rsW' : g.s === 0 ? 'rsL' : 'rsD');
+function renderFree() {
+  const E = store.d.elo, box = $('levelCard');
+  $('lvlInfo').textContent = Object.values(LEVELS).map(L => `${L.label} ≈ ${L.rating}`).join(' · ');
+  // a new drawing keeps what you typed, the open table and the focus
+  const keep = { name: $('rtName') && $('rtName').value, code: $('rtCodeIn') && $('rtCodeIn').value };
+  const tbl = box.querySelector('details.rtTable'), open = !!(tbl && tbl.open);
+  const fid = document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : '';
+  const done = () => { wireLink(keep); if (fid && $(fid)) $(fid).focus(); };
+  if (!E.n) {
+    box.innerHTML = `<div class="rtHead">${esc(t('rtTitle'))}</div><p class="small">${esc(t('rtNone', { r: START }))}</p>${linkHtml()}`;
+    return done();
+  }
+  const h = E.hist, recent = h.slice(-10);
+  const was = recent[0].r - recent[0].d;           // your rating before these games
+  const dd = E.r - was;
+  const sug = suggest(E.r, LEVELS);
+  const rows = h.slice(-30).map((g, j, a) => ({ g, n: E.n - (a.length - 1 - j) })).reverse()
+    .map(({ g, n }) => `<tr><td>${Number(n)}</td><td>${esc(resOf(g))}</td><td>${esc(LEVELS[g.l] ? LEVELS[g.l].label : '')}</td><td>${Number(g.r)} <span class="small">(${esc(signed(g.d))})</span></td></tr>`).join('');
+  // the first games move your level a lot (it still has to find its place): no arrow yet
+  const trend = E.n < 10 ? t('rtProv') : (dd > 0 ? '▲ ' : dd < 0 ? '▼ ' : '') + t('rtDelta', { d: signed(dd), n: recent.length });
+  box.innerHTML = `<div class="rtHead">${esc(t('rtTitle'))}</div>
+    <div class="rtRow"><span class="rtNum">${Number(E.r)}</span><span class="rtDelta">${esc(trend)}<br>${esc(t('rtGames', { n: E.n }))}</span></div>
+    <div class="rtChart" id="rtChart"></div>
+    <p class="small" style="margin:4px 0">${fmt(t('rtSuggest', { l: LEVELS[sug].label }))}</p>
+    <details class="rtTable"${open ? ' open' : ''}><summary>${esc(t('rtTable'))}</summary><p class="small">${esc(t('rtAbout'))}</p><table><thead><tr><th>#</th><th>${esc(t('rtColRes'))}</th><th>${esc(t('lComputer'))}</th><th>${esc(t('rtColLvl'))}</th></tr></thead><tbody>${rows}</tbody></table></details>
+    ${linkHtml()}`;
+  drawRatingChart($('rtChart'), E);
+  done();
+}
+
+// ---------- your level on all your devices: name + name code, like the other DDD games (account.js) ----------
+const link = { busy: false, again: false, open: false, show: false, failed: false, msg: '', cls: '', last: 0 };
+function linkHtml() {
+  if (isLive() !== true) return '';   // the score server can't keep your level yet: your games wait here
+  const me = linkedName();
+  const note = link.msg ? `<p class="rtMsg ${link.cls}" role="status">${esc(link.msg)}</p>` : '';
+  if (link.open) {
+    return `<div class="rtForm"><p class="small">${esc(t('rtLinkHelp'))}</p>
+      <input id="rtName" maxlength="12" autocomplete="off" spellcheck="false" placeholder="${esc(t('rtNamePh'))}" aria-label="${esc(t('rtNamePh'))}">
+      <input id="rtCodeIn" maxlength="9" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="${esc(t('rtCodePh'))}" aria-label="${esc(t('rtCodePh'))}">
+      <div class="acts"><button class="go" id="rtSave"${link.busy ? ' disabled' : ''}>${esc(t('rtSave'))}</button><button class="mini" id="rtCancel">${esc(t('rtCancel'))}</button></div>
+      <p class="small">${esc(t('rtPriv'))}</p><p class="rtMsg ${link.cls}" id="rtMsg" role="status">${esc(link.msg)}</p></div>`;
+  }
+  if (!me) return `<p class="rtLinkP"><button class="mini" id="rtLinkBtn">${esc(t('rtLinkBtn'))}</button></p>${note}`;
+  const wait = store.d.eloOut.filter(forName(me)).length;
+  const pend = wait && link.failed ? `<div class="small">${esc(t('rtPending', { n: wait }))}</div>` : '';
+  const code = link.show ? `<div class="rtCode"><b>${esc(fmtKey(keyFor(me)))}</b><div class="small">${esc(t('rtCodeHint'))}</div></div>` : '';
+  return `<div class="rtLink">${fmt(t('rtLinked', { n: me }))} <button class="linkish" id="rtCodeBtn" aria-expanded="${link.show}">${esc(t(link.show ? 'rtHideCode' : 'rtShowCode'))}</button> · <button class="linkish" id="rtOther">${esc(t('rtChange'))}</button>${code}${pend}</div>${note}`;
+}
+function wireLink(keep) {
+  const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
+  on('rtLinkBtn', () => { link.open = true; link.msg = ''; renderFree(); if ($('rtName')) $('rtName').focus(); });
+  on('rtOther', () => { link.open = true; link.msg = ''; renderFree(); if ($('rtName')) $('rtName').focus(); });
+  on('rtCodeBtn', () => { link.show = !link.show; renderFree(); });
+  on('rtCancel', () => { link.open = false; link.msg = ''; renderFree(); });
+  if (!$('rtName')) return;
+  $('rtName').value = keep.name != null ? keep.name : (linkedName() || (() => { try { const n = JSON.parse(localStorage.getItem('polderdash.name')); return typeof n === 'string' ? n : ''; } catch (e) { return ''; } })());
+  $('rtCodeIn').value = keep.code || '';
+  const save = () => {
+    const name = $('rtName').value.trim(), code = $('rtCodeIn').value.trim();
+    if (!name) { $('rtName').focus(); return; }
+    link.msg = t('rtBusy'); link.cls = '';
+    levelSync({ name, code: code || null, typed: true });
+    refreshFree();
+  };
+  on('rtSave', save);
+  for (const id of ['rtName', 'rtCodeIn']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+}
+// after a sync: draw the card again; with the form open only its message and button (keeps what you type, the cursor and the phone keyboard)
+function refreshFree() {
+  if ($('free').classList.contains('hidden')) return;
+  if (link.open && $('rtName') && $('rtMsg')) {
+    $('rtMsg').textContent = link.msg; $('rtMsg').className = 'rtMsg ' + link.cls;
+    $('rtSave').disabled = link.busy;
+    return;
+  }
+  renderFree();
+}
+// is the score server ready for your level? then send what is waiting (redraws the card when that changes)
+async function checkServer(opt = {}) {
+  const was = isLive(), ok = await serverLive();
+  if (ok !== was) refreshFree();
+  if (ok) levelSync(opt);
+}
+// send waiting games and fetch the level of this name (from all devices)
+// a waiting game goes to the name it was played under (or, played before you had a name, to the first name you link)
+const forName = name => g => !g.nm || g.nm === String(name).toLowerCase();
+async function levelSync({ name = linkedName(), code = null, typed = false, quiet = false } = {}) {
+  if (!name || isLive() === false) return;
+  const mine = forName(name);
+  if (quiet && !store.d.eloOut.some(mine) && Date.now() - link.last < 20000) return;   // just fetched
+  if (link.busy) { if (typed) link.queued = { name, code }; else link.again = true; return; }
+  link.busy = true; link.last = Date.now();
+  try {
+    for (let round = 0; round < 8; round++) {
+      const out = store.d.eloOut.filter(mine).slice(0, 50);
+      const j = await syncLevel(name, out, code);
+      if (!j.ok) { linkError(j.error, typed, !!code); return; }
+      const sent = new Set(out.map(g => g.id));
+      store.d.eloOut = store.d.eloOut.filter(g => !sent.has(g.id));
+      // the server's level, plus games that finished while this was on its way
+      const elo = cleanElo(j.elo);
+      for (const g of store.d.eloOut.filter(mine)) addGame(elo, LEVELS[g.l] ? LEVELS[g.l].rating : START, g.s, g);
+      store.d.elo = elo;
+      store.save();
+      link.failed = false;
+      if (typed) { link.open = false; link.msg = t('rtWelcome', { n: j.name }); link.cls = 'good'; typed = false; }
+      name = j.name; code = null;
+      if (!store.d.eloOut.some(mine)) break;
+    }
+  } finally {
+    link.busy = false;
+    refreshFree();
+    if (!$('menu').classList.contains('hidden')) renderMenu();
+    if (link.queued) { const q = link.queued; link.queued = null; levelSync({ ...q, typed: true }); }
+    else if (link.again) { link.again = false; levelSync(); }
+  }
+}
+function linkError(e, typed, withCode) {
+  link.failed = true;
+  if (e === 'old') return;   // an older score server: linking stays hidden, the games wait here
+  if (!typed && (e === 'offline' || e === 'server' || e === 'busy' || e === 'slow down')) return;   // later again, quietly
+  link.open = true; link.cls = 'bad';
+  link.msg = t(e === 'taken' ? (withCode ? 'rtWrongCode' : 'rtTaken') : e === 'name' ? 'rtBadName' : e === 'key' ? 'rtBadCode' : e === 'slow down' ? 'rtSlow' : 'rtOffline');
+}
+
+// a line of your rating per game, with the computer levels as dashed lines; tap or hover for the numbers
+let chartW = 0;   // the chart is drawn again only when its width changes
+function drawRatingChart(box, E) {
+  const res = resOf;
+  chartW = Math.round(box.clientWidth);
+  const h = E.hist, NS = 'http://www.w3.org/2000/svg';
+  const pts = [{ r: h[0].r - h[0].d, n: E.n - h.length, g: null }, ...h.map((g, j) => ({ r: g.r, n: E.n - h.length + j + 1, g }))];
+  const W = Math.max(240, Math.round(box.clientWidth || 300)), H = 150, L = 40, R = 12, T = 12, B = 22;
+  let lo = Math.min(...pts.map(p => p.r)), hi = Math.max(...pts.map(p => p.r));
+  // the computer levels near your line (at least the nearest one, so you see where you stand)
+  let refs = Object.values(LEVELS).filter(x => x.rating >= lo - 250 && x.rating <= hi + 250);
+  if (!refs.length) refs = [Object.values(LEVELS).reduce((a, x) => (Math.abs(x.rating - E.r) < Math.abs(a.rating - E.r) ? x : a))];
+  for (const x of refs) { lo = Math.min(lo, x.rating); hi = Math.max(hi, x.rating); }
+  const pad = Math.max(40, (hi - lo) * 0.1); lo -= pad; hi += pad;
+  const step = [25, 50, 100, 200, 250, 500, 1000].find(s => (hi - lo) / s <= 4) || 1000;
+  const X = i => L + (pts.length === 1 ? (W - L - R) / 2 : i * (W - L - R) / (pts.length - 1));
+  const Y = r => T + (hi - r) * (H - T - B) / (hi - lo);
+  const el = (tag, at, text) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (text !== undefined) e.textContent = text; return e; };
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, tabindex: 0, role: 'img', 'aria-label': t('rtChartAria', { n: E.n, r: E.r }) });
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    svg.appendChild(el('line', { x1: L, x2: W - R, y1: Y(v), y2: Y(v), class: 'rtGrid' }));
+    svg.appendChild(el('text', { x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 'rtAxis' }, v));
+  }
+  for (const x of refs) {
+    svg.appendChild(el('line', { x1: L, x2: W - R, y1: Y(x.rating), y2: Y(x.rating), class: 'rtRef' }));
+    // the name goes at the end where your line is farther away, above or below the dashes
+    const right = Math.abs(pts[pts.length - 1].r - x.rating) >= Math.abs(pts[0].r - x.rating);
+    const end = pts[right ? pts.length - 1 : 0].r, below = end > x.rating && Y(x.rating) + 15 < H - B;
+    svg.appendChild(el('text', { x: right ? W - R : L + 4, y: Y(x.rating) + (below ? 13 : -5), 'text-anchor': right ? 'end' : 'start', class: 'rtRefT' }, `${x.label} ${x.rating}`));
+  }
+  svg.appendChild(el('text', { x: L, y: H - 5, class: 'rtAxis' }, pts[0].n ? t('rtGame', { n: pts[0].n }) : t('rtStart')));
+  if (pts.length > 2) svg.appendChild(el('text', { x: W - R, y: H - 5, 'text-anchor': 'end', class: 'rtAxis' }, t('rtGame', { n: E.n })));
+  svg.appendChild(el('path', { d: pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p.r).toFixed(1)}`).join(''), class: 'rtLine' }));
+  const cross = el('line', { y1: T, y2: H - B, class: 'rtCross', visibility: 'hidden' });
+  const dot = el('circle', { r: 4.5, class: 'rtDot', cx: X(pts.length - 1), cy: Y(E.r) });
+  svg.appendChild(cross); svg.appendChild(dot);
+  box.innerHTML = ''; box.appendChild(svg);
+  const tip = document.createElement('div'); tip.className = 'rtTip hidden'; box.appendChild(tip);
+  let cur = -1;
+  const showAt = i => {
+    cur = i = Math.max(0, Math.min(pts.length - 1, i));
+    const p = pts[i], x = X(i), y = Y(p.r);
+    cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.setAttribute('visibility', 'visible');
+    dot.setAttribute('cx', x); dot.setAttribute('cy', y);
+    tip.textContent = '';
+    const b = document.createElement('b'); b.textContent = p.g ? `${p.r} (${signed(p.g.d)})` : String(p.r); tip.appendChild(b);
+    tip.appendChild(document.createTextNode(!p.g ? (p.n ? t('rtGame', { n: p.n }) : t('rtStart'))
+      : LEVELS[p.g.l] ? t('rtTip', { n: p.n, res: res(p.g), l: LEVELS[p.g.l].label }) : `${t('rtGame', { n: p.n })} · ${res(p.g)}`));
+    tip.classList.remove('hidden');
+    // keep the whole tooltip on the screen
+    const k = box.clientWidth / W, half = tip.offsetWidth / 2 + 2;
+    tip.style.left = Math.max(half, Math.min(box.clientWidth - half, x * k)) + 'px';
+    tip.style.top = Math.max(0, y * k - 10) + 'px';
+  };
+  const hide = () => { cur = -1; cross.setAttribute('visibility', 'hidden'); tip.classList.add('hidden'); dot.setAttribute('cx', X(pts.length - 1)); dot.setAttribute('cy', Y(E.r)); };
+  const nearest = e => { const r = svg.getBoundingClientRect(); const x = (e.clientX - r.left) * W / r.width; return pts.length === 1 ? 0 : Math.round((x - L) / ((W - L - R) / (pts.length - 1))); };
+  svg.addEventListener('pointermove', e => showAt(nearest(e)));
+  let ptrAt = 0;   // a tap also focuses the chart: then show the tapped game, not the last one
+  svg.addEventListener('pointerdown', e => { ptrAt = Date.now(); showAt(nearest(e)); });
+  svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
+  svg.addEventListener('focus', () => { if (Date.now() - ptrAt > 400) showAt(pts.length - 1); });
+  svg.addEventListener('blur', hide);
+  svg.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); showAt((cur < 0 ? pts.length - 1 : cur) + (e.key === 'ArrowLeft' ? -1 : 1)); }
+    if (e.key === 'Escape') hide();
+  });
+}
+
 // ---------- free game setup ----------
 function setupFree() {
   let level = get('level', 'easy'), color = get('color', 'w');
@@ -1132,6 +1389,7 @@ async function init() {
     if (!$('menu').classList.contains('hidden')) renderMenu();
     if (!$('lessons').classList.contains('hidden')) renderLessonList();
     if (!$('challenges').classList.contains('hidden')) renderChallengeList();
+    if (!$('free').classList.contains('hidden')) renderFree();
   });
   $('goLessons').onclick = () => show('lessons');
   $('goChallenges').onclick = () => show('challenges');
@@ -1145,6 +1403,12 @@ async function init() {
   snd.onclick = () => { sound.toggle(); sndIcon(); };
   sndIcon();
   setupFree();
+  window.addEventListener('resize', () => {
+    const box = $('rtChart');
+    if (!$('free').classList.contains('hidden') && box && store.d.elo.n && Math.round(box.clientWidth) !== chartW) drawRatingChart(box, store.d.elo);
+  });
+  window.addEventListener('online', () => checkServer());
+  checkServer();   // your level from the other devices (only with a name)
   document.addEventListener('keydown', e => {
     if ($('game').classList.contains('hidden') || !ctrl) return;
     if (e.key === 'ArrowRight' && ctrl.keyNext) { e.preventDefault(); ctrl.keyNext(); }
