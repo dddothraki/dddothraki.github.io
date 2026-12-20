@@ -102,6 +102,21 @@ const ttDepth = new Int8Array(TT_SIZE), ttFlag = new Int8Array(TT_SIZE);   // fl
 const killers = new Int32Array(128 * 2);
 const history = new Int32Array(16 * 128);
 
+// the line the search expects (pvT: per ply up to PV_MAX moves, pvN: how many), kept during the search itself:
+// the hash table alone forgets parts of it in a long search, and then the example line was only one move
+const PV_MAX = 32, pvT = new Int32Array(130 * PV_MAX), pvN = new Int32Array(131);
+function pvSet(ply, m) {
+  if (ply >= 128) return;
+  const o = ply * PV_MAX, c = o + PV_MAX, n = Math.min(pvN[ply + 1], PV_MAX - 1);
+  pvT[o] = m;
+  for (let i = 0; i < n; i++) pvT[o + 1 + i] = pvT[c + i];
+  pvN[ply] = n + 1;
+}
+// exact lines of earlier searches, by position: a hash cutoff gives a score but no line, so the line would stop there.
+// Only for the example lines: the search itself never looks at them.
+const KEEP_BITS = 14, KEEP_MASK = (1 << KEEP_BITS) - 1, keepH1 = new Int32Array(1 << KEEP_BITS), keepH2 = new Int32Array(1 << KEEP_BITS);
+let keepPv = new Array(1 << KEEP_BITS).fill(null);
+function keptPv(pos) { const i = pos.h1 & KEEP_MASK; return keepPv[i] && keepH1[i] === pos.h1 && keepH2[i] === pos.h2 ? keepPv[i] : null; }
 let nodes = 0, deadline = 0, stopped = false, nodeLimit = Infinity, now = () => Date.now();
 if (typeof performance !== 'undefined') now = () => performance.now();
 
@@ -158,6 +173,7 @@ function hasPieces(pos, side) {
 }
 
 function search(pos, depth, alpha, beta, ply, allowNull) {
+  if (ply < 129) pvN[ply] = 0;
   if ((++nodes & 2047) === 0 && (now() > deadline || nodes > nodeLimit)) stopped = true;
   if (stopped) return 0;
   if (ply > 0) {
@@ -177,7 +193,13 @@ function search(pos, depth, alpha, beta, ply, allowNull) {
     ttm = ttMove[ti];
     if (ply > 0 && ttDepth[ti] >= depth) {
       const s = scoreFromTT(ttScore[ti], ply), f = ttFlag[ti];
-      if (f === 1 || (f === 2 && s >= beta) || (f === 3 && s <= alpha)) return s;
+      if (f === 1 || (f === 2 && s >= beta) || (f === 3 && s <= alpha)) {
+        if (f === 1 && ply < 128 && ttm) {
+          const k = keptPv(pos), o = ply * PV_MAX;
+          if (k && k[0] === ttm) { pvT.set(k, o); pvN[ply] = k.length; } else { pvT[o] = ttm; pvN[ply] = 1; }
+        }
+        return s;
+      }
     }
   }
   // null move: skip a turn; if we are still winning, this line is good enough (not in endgames without pieces: zugzwang)
@@ -211,6 +233,7 @@ function search(pos, depth, alpha, beta, ply, allowNull) {
     if (s > best) { best = s; bestMove = m; }
     if (s > alpha) {
       alpha = s;
+      pvSet(ply, m);
       if (s >= beta) {
         if (quiet) {
           const k = Math.min(ply, 127) * 2;
@@ -224,25 +247,33 @@ function search(pos, depth, alpha, beta, ply, allowNull) {
   if (!legal) return check ? -MATE + ply : 0;
   ttKey[ti] = pos.h2; ttMove[ti] = bestMove; ttDepth[ti] = depth; ttScore[ti] = scoreToTT(best, ply);
   ttFlag[ti] = best >= beta ? 2 : best <= a0 ? 3 : 1;
+  if (ttFlag[ti] === 1 && ply < 128 && pvN[ply] > 1 && pvT[ply * PV_MAX] === bestMove) {
+    const i = pos.h1 & KEEP_MASK;
+    keepH1[i] = pos.h1; keepH2[i] = pos.h2; keepPv[i] = pvT.slice(ply * PV_MAX, ply * PV_MAX + pvN[ply]);
+  }
   return best;
 }
 
-function pvLine(pos, first, max = 12) {
-  const line = [first];
+// the line that starts with `start` (moves), made longer from the hash table where it stops early
+function pvLine(pos, start, max = 12) {
+  const line = [];
   let made = 0;
-  if (pos.make(first)) {
-    made++;
+  for (const m of start.slice(0, max)) {
+    if ((made && !pos.legal().includes(m)) || !pos.make(m)) break;
+    line.push(m); made++;
+  }
+  if (made && line.length === start.length && pos.repeats() < 1) {
     while (line.length < max) {
-      const ti = pos.h1 & TT_MASK;
-      if (ttKey[ti] !== pos.h2 || !ttMove[ti]) break;
-      const m = ttMove[ti];
+      const ti = pos.h1 & TT_MASK, k = keptPv(pos);
+      const m = ttKey[ti] === pos.h2 && ttMove[ti] ? ttMove[ti] : k ? k[0] : 0;
+      if (!m) break;
       if (!pos.legal().includes(m) || !pos.make(m)) break;
       line.push(m); made++;
       if (pos.repeats() >= 1) break;
     }
   }
   while (made--) pos.undo();
-  return line;
+  return line.length ? line : start.slice(0, 1);
 }
 
 /**
@@ -265,11 +296,11 @@ export function think(pos, opts = {}) {
   }
   // the weaker levels only know what they find themselves, not what a deeper search (hint, look ahead) left in the table
   if (noise > 0) clearTT();
-  let best = root[0], bestScore = -INF, depthDone = 0;
+  let best = root[0], bestScore = -INF, depthDone = 0, bestPv = [];
   let scores = new Map();
   for (let depth = 1; depth <= maxDepth; depth++) {
     // root: search every move; with noise we need a real score for each move, otherwise a narrow window is fine
-    let alpha = -INF, beta = INF, iterBest = 0, iterScore = -INF;
+    let alpha = -INF, beta = INF, iterBest = 0, iterScore = -INF, iterPv = [];
     const order = root.slice().sort((a, b) => (scores.get(b) ?? -INF) - (scores.get(a) ?? -INF));
     if (best) { order.splice(order.indexOf(best), 1); order.unshift(best); }
     const iterScores = new Map();
@@ -285,18 +316,18 @@ export function think(pos, opts = {}) {
       pos.undo();
       if (stopped) break;
       iterScores.set(m, s);
-      if (s > iterScore) { iterScore = s; iterBest = m; }
+      if (s > iterScore) { iterScore = s; iterBest = m; iterPv = [m, ...pvT.subarray(PV_MAX, PV_MAX + pvN[1])]; }
       if (s > alpha) alpha = s;
     }
     if (stopped && !iterBest) break;
     if (stopped) {
       // partial iteration: only trust it if the best move found so far beats the previous best
-      if (iterScore > bestScore && iterBest) { best = iterBest; bestScore = iterScore; }
+      if (iterScore > bestScore && iterBest) { best = iterBest; bestScore = iterScore; bestPv = iterPv; }
       // the weaker levels pick from all scores: use the deeper score for every move that was finished
       if (noise > 0) { for (const [m, s] of iterScores) scores.set(m, s); bestScore = Math.max(...scores.values()); }
       break;
     }
-    best = iterBest; bestScore = iterScore; depthDone = depth; scores = iterScores;
+    best = iterBest; bestScore = iterScore; depthDone = depth; scores = iterScores; bestPv = iterPv;
     // store the root in the TT so the PV can be read back
     const ti = pos.h1 & TT_MASK;
     ttKey[ti] = pos.h2; ttMove[ti] = best; ttDepth[ti] = depth; ttScore[ti] = bestScore; ttFlag[ti] = 1;
@@ -317,7 +348,7 @@ export function think(pos, opts = {}) {
   }
   const score = scores.get(move) ?? bestScore;
   const mate = Math.abs(score) > MATE - 1000 ? Math.sign(score) * Math.ceil((MATE - Math.abs(score)) / 2) : null;
-  return { move, score, depth: depthDone, pv: pvLine(pos, move), mate, nodes };
+  return { move, score, depth: depthDone, pv: pvLine(pos, move === best && bestPv[0] === move ? bestPv : [move]), mate, nodes };
 }
 
 // Score of every legal move at a fixed depth (for teaching: "is this move as good as the best one?").
@@ -343,4 +374,4 @@ export function mateIn(pos, n, timeMs = 4000) {
   return r.mate !== null && r.mate > 0 && r.mate <= n ? r.mate : 0;
 }
 
-export function clearTT() { ttKey.fill(0); ttMove.fill(0); history.fill(0); }
+export function clearTT() { ttKey.fill(0); ttMove.fill(0); history.fill(0); keepPv.fill(null); }

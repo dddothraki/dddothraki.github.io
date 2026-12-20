@@ -4,7 +4,9 @@
 //   s (1 won, 0.5 draw, 0 lost, null not finished), k (1 = star), acc (accuracy in %, once analysed),
 //   b (1 = your mistakes in it are already exercises, see practice.js) }
 export const RECENT = 10;
-const KEY = 'dddchess.games', KEY_AN = 'dddchess.gamesAn';
+// gamesAn2: the engine now keeps its whole example line; analyses from before (often a line of one move) are done again
+const KEY = 'dddchess.games', KEY_AN = 'dddchess.gamesAn2';
+try { localStorage.removeItem('dddchess.gamesAn'); } catch (e) {}
 const AN_MAX = 60;   // analyses kept (about 5 kB each), so they can never fill the storage
 
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };

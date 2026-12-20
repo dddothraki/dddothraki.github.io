@@ -2,15 +2,15 @@
 import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN } from './rules.js';
 // lessons.js, i18n.js and lang-*.js carry ?v=: steps are matched by number, so they must always be the same version.
 // Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
-import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=8';
-import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=8';
-import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, LEARN, QUICK_MATE } from './coach.js?v=12';   // keep ?v= the same as V
-import { addGame, suggest, signed, START } from './rating.js?v=12';
-import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=12';
-import * as games from './games.js?v=12';
-import * as practice from './practice.js?v=12';
+import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=9';
+import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=9';
+import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, lineLen, LEARN, QUICK_MATE } from './coach.js?v=13';   // keep ?v= the same as V
+import { addGame, suggest, signed, START } from './rating.js?v=13';
+import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=13';
+import * as games from './games.js?v=13';
+import * as practice from './practice.js?v=13';
 
-const V = '12';
+const V = '13';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -25,6 +25,7 @@ function say(r) {
     const x = src[k];
     if (k === 'm') v.m = x ? san(x) : '';
     else if (k === 'l') v.l = (x || []).map(san).join(' ');
+    else if (k === 'th') v.th = x ? san(x) : '';   // a move the opponent threatens
     else if (k === 'y') v.y = t('pY' + x);
     else if (k === 'a') v.a = t('pA' + x);
     else if (k === 'c') v.c = t(x === 'w' ? 'white' : 'black');
@@ -1687,7 +1688,7 @@ function runExercise(S) {
     board.setArrows([]); refreshMarks();
     msg(t('watch'), 'hint');
     await sleep(500);
-    for (const u of c.e0.pv.slice(0, c.e0.mate > 0 ? 7 : 5)) {
+    for (const u of c.e0.pv.slice(0, c.e0.mate > 0 ? 7 : lineLen(c.pos, c.e0.pv))) {
       if (ctrl !== c) return;
       const m = c.pos.parse(u);
       if (!m) break;
@@ -1701,12 +1702,26 @@ function runExercise(S) {
 
   draw();
   // first the last move of the opponent: what does it want?
+  // An exercise from before the whole example lines (a line of one move) gets new engine results once, meanwhile.
+  const old = x.v !== 2 && !x.e0.mate && x.e0.pv.length <= 1;
+  const fresh = old ? Promise.all([ai.ask('think', x.fen, [], AN_OPTS), ai.ask('think', x.fen, [x.u], AN_OPTS)]) : null;
   (async () => {
     if (x.prev) {
       await sleep(500);
       if (ctrl !== c) return;
       await doMove(c, c.pos.parse(x.o));
       if (ctrl !== c) return;
+    }
+    if (fresh) {
+      msg(t('bpPrep'));
+      const [a, b] = await fresh;
+      if (ctrl !== c) return;
+      msg('');
+      if (a && !a.error && a.move) {
+        x.e0 = c.e0 = { score: a.score, mate: a.mate, move: a.move, pv: a.pv };
+        if (b && !b.error && b.move) x.e1 = { score: b.score, mate: b.mate, move: b.move, pv: b.pv };
+        practice.refresh(x.id, x.e0, b && !b.error && b.move ? x.e1 : null);
+      }
     }
     c.busy = false;
   })();

@@ -1,9 +1,9 @@
 // Dddothraki 3D-Chess: languages (English, Dutch, German).
 // English texts live in app.js / lessons.js; lang-nl.js and lang-de.js hold the translations.
 // Choice: ?lang=nl in the link, else what you picked before (localStorage 'dddchess.lang'), else the device language.
-import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=8';   // same URL as in app.js
-import { NL } from './lang-nl.js?v=8';
-import { DE } from './lang-de.js?v=8';
+import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=9';   // same URL as in app.js
+import { NL } from './lang-nl.js?v=9';
+import { DE } from './lang-de.js?v=9';
 
 export const LANGS = ['en', 'nl', 'de'];
 const PACKS = { nl: NL, de: DE };
@@ -124,7 +124,9 @@ const EN = {
   rMissedWin: 'You could have won {a} with **{m}**.', rMissedWinMat: 'You could have won material with **{m}**.',
   rEarlyQueen: 'Your queen comes out early: the opponent can chase it and gain time. Bring out knights and bishops first.',
   rInacc: 'Not bad, but there was something better.', rWorse: 'This makes your position worse.',
-  rBetter: 'Better was **{m}**. For example: {l}',
+  rBetter: v => `Better was **${v.m}**.` + (v.l && v.l.includes(' ') ? ` For example: ${v.l}` : ''), rExample: 'For example: {l}',
+  rReply: '{c} answers with **{m}**.', rReplyThreat: '{c} answers with **{m}** and threatens **{th}**.', rReplyFork: '{c} answers with **{m}** and threatens **{th}**: a fork.',
+  rLostA: 'In the end you lose {a}.', rLostPawns: 'In the end you lose pawns.', rLostMat: 'In the end you lose material.',
   pA1: 'a pawn', pA2: 'a knight', pA3: 'a bishop', pA4: 'a rook', pA5: 'the queen',
   pY1: 'your pawn', pY2: 'your knight', pY3: 'your bishop', pY4: 'your rook', pY5: 'your queen', pY6: 'your king',
   sMate: 'You gave checkmate!', sWins: 'You won material: {n}×', sPunish: 'You punished mistakes of the computer: {n}×',
@@ -247,7 +249,7 @@ const EN = {
   bpSub: '{a} of {b} · {g}',
   bpTask: 'Here it went wrong in your game. You play {c}. **Find a better move!**',
   bpAsk: 'Before you move, ask yourself:', bpAsk1: 'What does my opponent want?', bpAsk2: 'Can I give check, or take something for free?', bpAsk3: 'Is my piece safe on its new square?',
-  bpSame: 'This is what you played in your game too.', bpMissWin: 'Another move wins material. Can you find it?', bpMissMate: 'You can force mate in {n}. Can you find it?', bpInGame: 'In your game you played **{m}**.',
+  bpSame: 'This is what you played in your game too.', bpPrep: 'Thinking for a moment…', bpMissWin: 'Another move wins material. Can you find it?', bpMissMate: 'You can force mate in {n}. Can you find it?', bpInGame: 'In your game you played **{m}**.',
   bpAlso: 'The computer would play **{m}**.', bpMateOn: v => (v.n === 1 ? 'Good! Now give checkmate.' : `Good! Keep going: mate in ${v.n}.`),
   bpBack: v => (v.own ? 'Solved by yourself! ' : '') + (v.n === 1 ? 'This one comes back tomorrow.' : `This one comes back in ${v.n} days.`),
   bpLearnt: '🎓 Learned! This one does not come back.',

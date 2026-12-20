@@ -64,6 +64,60 @@ function playLine(pos, line, turn, maxPlies = 8) {
 // the biggest piece of `side` taken in a line (only pieces that are worth at most `limit` + 1, so a trade is not named as a loss)
 // the value of what move m takes itself: after Kxd3 hxg4 you lose your queen, also when the knight you took makes the sum smaller
 const takes = (pos, m) => (mFlag(m) === 2 ? 1 : VAL[pos.b[mTo(m)] & 7] || 0);
+// What the opponent's reply threatens next, as if they could move again with that piece: a fork, or taking something
+// that wins material. { t: the move (san), fork } or null. Not after a check: then you have to answer that first.
+function replyThreat(A, reply) {
+  const B = A.clone();
+  if (!B.make(reply) || B.inCheck()) return null;
+  const sq = mTo(reply);
+  B.makeNull();
+  let best = null, bestV = 0;
+  for (const m of B.legal()) {
+    if (mFrom(m) !== sq || !B.b[mTo(m)]) continue;
+    const fork = isForkAfter(B, m), C = B.clone();
+    C.make(m);
+    const win = VAL[B.b[mTo(m)] & 7] - seeGain(C, mTo(m)), v = (fork ? 100 : 0) + win;
+    if ((fork || win > 0) && v > bestV) { bestV = v; best = { t: B.san(m), fork }; }
+  }
+  return best;
+}
+// The biggest piece of `us` that is lost in a line and not paid back. Their captures, the most valuable first, each pay
+// for the most valuable piece of ours they are worth (at most one point less), the nearest one on a tie.
+// taken: the captures of playLine; own: the piece type your move took itself; loss: the material lost in all (a piece
+// much bigger than that, like a queen given for a rook and a bishop, is not named).
+// Returns { y: piece type (0: nothing to name), pawns: how many pawns stay lost }.
+// (Qh6 Bxh6 Bxh6: the queen, not "pawns"; a3 ... Bxd7+ Kxd7 exd5: the knight, the bishops were traded;
+// Nxe5 Nxe5 Bxe5: a pawn, the knights were traded.)
+function lostPiece(taken, us, own, loss) {
+  const L = taken.map((x, i) => ({ t: x.t, side: x.side, i: i + 1, used: false }));
+  if (own) L.unshift({ t: own, side: us ^ 8, i: 0, used: false });
+  const ours = L.filter(x => x.side === us && x.t !== KING);
+  for (const p of L.filter(x => x.side !== us).sort((a, b) => VAL[b.t] - VAL[a.t])) {
+    let best = null;
+    for (const o of ours) {
+      if (o.used || VAL[o.t] > VAL[p.t] + 1) continue;
+      const d = Math.abs(o.i - p.i), bd = best ? Math.abs(best.i - p.i) : Infinity;
+      if (!best || VAL[o.t] > VAL[best.t] || (VAL[o.t] === VAL[best.t] && (d < bd || (d === bd && o.i < best.i)))) best = o;
+    }
+    if (best) best.used = true;
+  }
+  const left = ours.filter(o => !o.used), cap = loss + (own ? VAL[own] : 0) + 3;
+  let y = 0, at = -1;
+  for (const o of left) if (VAL[o.t] <= cap && (VAL[o.t] > VAL[y] || (VAL[o.t] === VAL[y] && o.i > at))) { y = o.t; at = o.i; }
+  return { y, pawns: left.filter(o => o.t === PAWN).length };
+}
+const ownTake = (pos, m) => (mFlag(m) === 2 ? PAWN : pos.b[mTo(m)] & 7);
+// "Your move costs material": straight away (the reply takes it), or after a reply that threatens something.
+// lost: lostPiece's answer.
+function lossWords(A, reply, lost, opp) {
+  const m = A.san(reply), hit = A.b[mTo(reply)] & 7, y = lost.y;
+  if (y && hit === y && !(y === PAWN && lost.pawns >= 2)) return [{ k: 'rLoses', v: { y, m } }];
+  const th = replyThreat(A, reply);
+  return [
+    th ? { k: th.fork ? 'rReplyFork' : 'rReplyThreat', v: { c: opp, m, th: th.t } } : { k: 'rReply', v: { c: opp, m } },
+    !y ? { k: 'rLostMat' } : y === PAWN && lost.pawns >= 2 ? { k: 'rLostPawns' } : { k: 'rLostA', v: { a: y } },
+  ];
+}
 function bigTaken(taken, side, limit) {
   let best = 0;
   for (const x of taken) if (x.side === side && VAL[x.t] > VAL[best] && VAL[x.t] <= limit + 1) best = x.t;
@@ -96,6 +150,21 @@ function backRankMate(pos, line) {
   return (piece === ROOK || piece === QUEEN) && (k >> 4) === home && (mTo(last) >> 4) === home;
 }
 
+// how many moves of a line to show: at least `min`, and on to the last capture in the moves playLine counts (8),
+// so the example shows what it wins
+export function lineLen(pos, pv, min = 5) {
+  const p = pos.clone();
+  let n = min, i = 0;
+  for (const u of (pv || []).slice(0, 8)) {
+    const m = p.parse(u);
+    if (!m) break;
+    const cap = !!p.b[mTo(m)] || mFlag(m) === 2;
+    if (!p.make(m)) break;
+    i++;
+    if (cap) n = Math.max(n, i);
+  }
+  return n;
+}
 function sanLine(pos, line, n = 5) {
   const p = pos.clone(), out = [];
   for (const u of (line || []).slice(0, n)) { const m = p.parse(u); if (!m) break; out.push(p.san(m)); if (!p.make(m)) break; }
@@ -142,7 +211,7 @@ export function analyseGame({ fen, moves, evals, userSide }) {
     }
     const ply = {
       i, side: sideOf(mover), mine: mover === user, uci: moves[i], san: P.san(m), cat, drop,
-      before, after, best, bestSan: best ? P.san(P.parse(best)) : null, line: sanLine(P, e0.pv), pv: (e0.pv || []).slice(0, 6),
+      before, after, best, bestSan: best ? P.san(P.parse(best)) : null, line: sanLine(P, e0.pv, lineLen(P, e0.pv)), pv: (e0.pv || []).slice(0, lineLen(P, e0.pv, 6)),
       reasons: [], learn: null, strong: [],
     };
     explain(ply, pos, evals, moves, plies);
@@ -175,7 +244,7 @@ function explain(ply, pos, evals, moves, plies) {
       R.push(a ? { k: 'rWins', v: { a } } : { k: 'rWinsMat', v: { n: gain } });
       ply.strong.push('wins');
     }
-    if (isFork(A, to) && gain >= 0) R.push({ k: 'rFork' });
+    if (safeFork(A, to) && gain >= 0) R.push({ k: 'rFork' });
     if (e1.mate !== null && e1.mate < 0 && ply.cat === 'best') R.push({ k: 'rMateComing', v: { n: -e1.mate } });
     if (!R.length) R.push({ k: ply.cat === 'best' ? 'rBest' : 'rGood' });
     else if (ply.cat === 'best') R.unshift({ k: 'rBest' });
@@ -200,29 +269,37 @@ function explain(ply, pos, evals, moves, plies) {
     // only name lost or missed material when the engine sees a real difference (lines can stop in the middle of a trade)
     const real = ply.cat !== 'inacc' && cpGap(ply.before, ply.after) >= 80;
     const earlyQueen = isEarlyQueen(P, m);
+    const missedWords = () => {
+      const a = bigTaken(bestLine.taken, them, missed), bm = P.parse(e0.move);
+      if (bm && isForkAfter(P, bm)) return [{ k: 'rMissedFork', v: { m: ply.bestSan } }, 'missedFork'];
+      return [a ? { k: 'rMissedWin', v: { a, m: ply.bestSan } } : { k: 'rMissedWinMat', v: { m: ply.bestSan } }, 'missedWin'];
+    };
     if (!real && earlyQueen) {
       R.push({ k: 'rEarlyQueen' }); ply.learn = 'earlyQueen';
     } else if (!real) {
       R.push({ k: ply.cat === 'inacc' ? 'rInacc' : 'rWorse' });
     } else if (loss >= 2) {
-      const y = bigTaken(r.taken, mover, loss + takes(P, m));
+      const lost = lostPiece(r.taken, mover, ownTake(P, m), loss), y = lost.y;
       const replySan = reply ? A.san(reply) : null;
       if (reply && isForkAfter(A, reply)) { R.push({ k: 'rForkAgainst', v: { m: replySan, c: sideOf(them) } }); ply.learn = 'fork'; }
       else if (y && reply && mTo(reply) === to && (A.b[to] & 7) === y && !A.attackers(to, mover).length) { R.push({ k: 'rHangs', v: { y, sq: sqName(to), c: sideOf(them) } }); ply.learn = 'hanging'; }
-      else if (y) { R.push({ k: 'rLoses', v: { y, m: replySan } }); ply.learn = 'hanging'; }
-      else { R.push({ k: 'rLosesMat', v: { m: replySan } }); ply.learn = 'hanging'; }
+      else if (reply) { const w = lossWords(A, reply, lost, sideOf(them)); R.push(...w); ply.learn = w[0].k === 'rReplyFork' ? 'fork' : 'hanging'; }
+      else { R.push({ k: 'rLostMat' }); ply.learn = 'hanging'; }
+      if (missed >= 2) R.push(missedWords()[0]);   // and what the better move would have won
     } else if (missed >= 2) {
-      const a = bigTaken(bestLine.taken, them, missed);
-      const bm = P.parse(e0.move);
-      if (bm && isForkAfter(P, bm)) { R.push({ k: 'rMissedFork', v: { m: ply.bestSan } }); ply.learn = 'missedFork'; }
-      else { R.push(a ? { k: 'rMissedWin', v: { a, m: ply.bestSan } } : { k: 'rMissedWinMat', v: { m: ply.bestSan } }); ply.learn = 'missedWin'; }
+      const [w, learn] = missedWords();
+      R.push(w); ply.learn = learn;
     } else if (earlyQueen) {
       R.push({ k: 'rEarlyQueen' }); ply.learn = 'earlyQueen';
     } else {
       R.push({ k: ply.cat === 'inacc' ? 'rInacc' : 'rWorse' });
     }
   }
-  if (ply.bestSan) R.push({ k: 'rBetter', v: { m: ply.bestSan, l: ply.line } });
+  // the better move, unless a reason above already names it: then only the example line
+  if (ply.bestSan) {
+    if (!R.some(x => x.k.startsWith('rMissed') && x.v && x.v.m === ply.bestSan)) R.push({ k: 'rBetter', v: { m: ply.bestSan, l: ply.line } });
+    else if (ply.line.length > 1) R.push({ k: 'rExample', v: { l: ply.line } });
+  }
 }
 
 // the queen leaves home early while at least two knights/bishops are still at home
@@ -240,10 +317,12 @@ function cpGap(a, b) {
   return c(a) - c(b);
 }
 
+// a fork that works: the forking piece cannot just be taken (for free, or for less than it is worth)
+const safeFork = (pos, sq) => isFork(pos, sq) && !seeGain(pos, sq);
 function isForkAfter(pos, m) {
   const p = pos.clone();
   if (!p.make(m)) return false;
-  return isFork(p, mTo(m));
+  return safeFork(p, mTo(m));
 }
 
 // the kinds of mistakes: what to learn from it and the lesson about it
@@ -383,12 +462,11 @@ export function lookAhead({ fen, prev, move, e0, e1, st }) {
     else R.push({ k: isBest || (e0.mate !== null && e0.mate > 0 && -e1.mate <= e0.mate - 1) ? 'rBest' : 'rGood' }, { k: 'rMateComing', v: { n: -e1.mate } });
   } else if (worse >= 80 && loss >= 1 && rep) {
     // this costs something, also when you were already far ahead or behind
-    const y = bigTaken(r.taken, us, loss + takes(P, m));
+    const lost = lostPiece(r.taken, us, ownTake(P, m), loss), y = lost.y;
     named = true;
     if (loss >= 2 && isForkAfter(A, rep)) R.push({ k: 'rForkAgainst', v: { m: repSan, c: opp } });
     else if (y && mTo(rep) === to && (A.b[to] & 7) === y && !A.attackers(to, us).length) { R.push({ k: 'rHangs', v: { y, sq: sqName(to), c: opp } }); }
-    else if (y) R.push({ k: 'rLoses', v: { y, m: repSan } });
-    else R.push({ k: 'rLosesMat', v: { m: repSan } });
+    else R.push(...lossWords(A, rep, lost, opp));
     kind = loss >= 2 ? 'bad' : 'hint';
   } else if (!isBest && e0.mate !== null && e0.mate > 0) {
     R.push({ k: 'laMissMate', v: { n: e0.mate } }); kind = 'hint';
@@ -401,7 +479,7 @@ export function lookAhead({ fen, prev, move, e0, e1, st }) {
       // counted from before the opponent's last move, so taking back after a trade is not "winning" a piece
       const win = playLine(P, [move, ...pv], us), gain = win.bal - balPrev;
       if (gain >= 2 && after - balPrev * 100 >= 150) { const a = bigTaken(win.taken, them, gain); R.push(a ? { k: 'rWins', v: { a } } : { k: 'rWinsMat' }); }
-      if (isFork(A, to) && r.bal >= bal0) R.push({ k: 'rFork' });
+      if (safeFork(A, to) && r.bal >= bal0) R.push({ k: 'rFork' });
       if (!R.length) R.push({ k: isBest ? 'rBest' : 'rGood' });
       // the opponent takes something and you take back: that is a trade, not a loss
       const victim = rep ? A.b[mTo(rep)] & 7 : 0;
@@ -487,7 +565,7 @@ function whyMove(pos, best) {
   if (best.mate !== null && best.mate > 0) return { k: 'yMateIn', v: { n: best.mate } };
   const r = playLine(pos, best.pv, us);
   const gain = r.bal - balance(pos, us);
-  if (isFork(after, mTo(m)) && gain >= 0) return { k: 'yFork' };
+  if (safeFork(after, mTo(m)) && gain >= 0) return { k: 'yFork' };
   if (gain >= 2 && best.score - balance(pos, us) * 100 >= 150) { const a = bigTaken(r.taken, us ^ 8, gain); return a ? { k: 'yWins', v: { a } } : { k: 'yWinsMat' }; }
   return null;
 }

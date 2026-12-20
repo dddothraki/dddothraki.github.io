@@ -5,9 +5,9 @@
 //   f (position before the opponent's last move), o (that move, '' when there is none: then f is the position itself),
 //   u (what you played), s (the same in English SAN), e0 / e1 (what the engine found before and after your move: [score, mate, 'pv']),
 //   q ('b' blunder, 'm' mistake, 'i' a quick mate you missed), k (kind, see LEARN in coach.js, or ''), r (the coach's reasons),
-//   b (box: how often solved by yourself in a row), d (when it comes back, ms) }
+//   b (box: how often solved by yourself in a row), d (when it comes back, ms), v (2: engine results with whole example lines) }
 import { Position, START_FEN } from './rules.js';
-import { LEARN, QUICK_MATE, judgeTry } from './coach.js?v=12';   // the same URL as in app.js
+import { LEARN, QUICK_MATE, judgeTry } from './coach.js?v=13';   // the same URL as in app.js
 
 const KEY = 'dddchess.practice';
 export const DAYS = [1, 3, 8];
@@ -68,7 +68,7 @@ export function collect(g, A, evals) {
     if (old && (old.g === g.id || old.t >= g.t)) continue;   // known already
     const x = {
       id, g: g.id, t: g.t, l: g.l, c: g.c, i: p.i, f: pos[Math.max(0, p.i - 1)].fen(), o: p.i ? moves[p.i - 1] : '',
-      u: p.uci, s: p.san, e0: packEval(evals[p.i]), e1: packEval(evals[p.i + 1]), q, k: LEARN[p.learn] ? p.learn : '', r: p.reasons, b: 0, d: 0,
+      u: p.uci, s: p.san, e0: packEval(evals[p.i]), e1: packEval(evals[p.i + 1]), q, k: LEARN[p.learn] ? p.learn : '', r: p.reasons, b: 0, d: 0, v: 2,
     };
     if (old) a.splice(a.indexOf(old), 1);   // the same mistake in a new game: start again
     a.push(x); byId.set(id, x); n++;
@@ -110,6 +110,16 @@ export function open(id) {
     if ((p.turn === 0 ? 'w' : 'b') !== x.c || !p.parse(x.u) || !e0.move || !p.parse(e0.move)) return null;
     return { ...x, fen: p.fen(), prev: x.o ? x.f : null, e0, e1 };
   } catch (e) { return null; }
+}
+
+// newer engine results for an exercise (older ones often had an example line of one move)
+export function refresh(id, e0, e1) {
+  const a = list(), x = a.find(y => y.id === id);
+  if (!x) return false;
+  x.e0 = packEval(e0);
+  if (e1) x.e1 = packEval(e1);
+  x.v = 2;   // done: not again, also when the new line is short (a move that ends the game)
+  return write(a);
 }
 
 export function drop(id) { write(list().filter(x => x.id !== id)); }
