@@ -2,13 +2,13 @@
 import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN } from './rules.js';
 // lessons.js, i18n.js and lang-*.js carry ?v=: steps are matched by number, so they must always be the same version.
 // Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
-import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=5';
-import { t, san, setLang, onLang, applyPage } from './i18n.js?v=5';
-import { analyseGame, tipFor, isMistake } from './coach.js?v=7';   // keep ?v= the same as V
-import { addGame, suggest, signed, START } from './rating.js?v=7';
-import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=7';
+import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=6';
+import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=6';
+import { analyseGame, tipFor, isMistake, dangerFor, lookAhead } from './coach.js?v=8';   // keep ?v= the same as V
+import { addGame, suggest, signed, START } from './rating.js?v=8';
+import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=8';
 
-const V = '7';
+const V = '8';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -212,7 +212,7 @@ function show(id) {
   if (id === 'menu') renderMenu();
   if (id === 'lessons') renderLessonList();
   if (id === 'challenges') renderChallengeList();
-  if (id === 'free') { if (!link.open) link.msg = ''; renderFree(); checkServer({ quiet: true }); }
+  if (id === 'free') { if (!link.open) link.msg = ''; drawFree(); renderFree(); checkServer({ quiet: true }); }
   if (id === 'game' && board) { board.resize(); }
 }
 let promoResolve = null;
@@ -273,8 +273,11 @@ function panel({ title, sub, body, ctl = [], dots = null }) {
   setCtl(ctl);
   msg('');
 }
+// after a switch to other buttons in the same place, the second tap of a double tap must not press one of them
+let ctlGuard = 0;
+const guardCtl = () => { ctlGuard = performance.now() + 450; };
 function setCtl(ctl) {
-  const box = $('pCtl');
+  const box = $('pCtl'), had = box.contains(document.activeElement) ? document.activeElement.id : '';
   box.innerHTML = '';
   for (const c of ctl) {
     if (!c) continue;
@@ -283,9 +286,13 @@ function setCtl(ctl) {
     b.innerHTML = c.label;
     b.disabled = !!c.disabled;
     if (c.id) b.id = c.id;
-    b.onclick = c.fn;
+    if (c.aria) { b.setAttribute('aria-label', c.aria); b.title = c.aria; }
+    b.onclick = e => { if (e.detail > 0 && performance.now() < ctlGuard) return; c.fn(e); };   // keyboard: detail 0
     box.appendChild(b);
   }
+  // keep the keyboard focus on the same button
+  const f = had && $(had);
+  if (f && box.contains(f)) (f.disabled && $('laPlay') ? $('laPlay') : f).focus();
 }
 function msg(text, kind = '') { const m = $('pMsg'); m.innerHTML = text ? fmt(text) : ''; m.className = kind; m.classList.toggle('hidden', !text); }
 
@@ -708,21 +715,25 @@ function openChallenge(i) {
   show('game');
   startGame({ kind: 'challenge', i, ch, fen: ch.fen, side: ch.side, aiOpts: ch.ai, title: ch.title });
 }
-function openFree(level, color) {
+function openFree(level, color, look = false) {
   const side = color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
   put('level', level); put('color', color);
   show('game');
-  startGame({ kind: 'free', level, color, fen: START_FEN, side, aiOpts: LEVELS[level].ai, title: t('gameTitle', { l: LEVELS[level].label }) });
+  startGame({ kind: 'free', level, color, look, fen: START_FEN, side, aiOpts: LEVELS[level].ai, title: t('gameTitle', { l: LEVELS[level].label }) });
 }
+
+// the level in a sentence: small letter, but German nouns keep their capital
+const lvlName = l => (lang() === 'de' ? LEVELS[l].label : LEVELS[l].label.toLowerCase());
 
 function startGame(cfg) {
   const userTurn = cfg.side === 'b' ? BLACK : WHITE;
   const c = {
     cfg, pos: new Position(cfg.fen), last: 0, moves: [], sans: [], over: false, thinking: false, token: 0, hints: 0, undone: false, peeked: false,
-    canMove: () => !c.over && !c.thinking && !c.animating && c.pos.turn === userTurn,
-    baseMarks: () => [...stdMarks(c.pos, c.last), ...c.extra], extra: [],
+    look: !!cfg.look, looked: !!cfg.look, view: null, prep: null,   // look ahead: on or off, ever used, the move you are looking at, what the engine knows
+    canMove: () => !c.over && !c.thinking && !c.animating && !c.view && c.pos.turn === userTurn,
+    baseMarks: () => { const x = c.view || c; return [...stdMarks(x.pos, x.last), ...c.extra]; }, extra: [],
   };
-  c.onBlockedClick = () => { if (c.thinking) msg(t('waitThinking')); };
+  c.onBlockedClick = () => { if (c.view) { if (!c.view.busy) showView(t('laChoose')); } else if (c.thinking) msg(t('waitThinking')); };
   setCtrl(c);
   board.finish(); board.sync(c.pos); board.setArrows([]); board.setSide(cfg.side);
   refreshMarks();
@@ -743,13 +754,14 @@ function startGame(cfg) {
   };
   const draw = () => {
     const col = t(cfg.side === 'w' ? 'whiteL' : 'blackL');
-    const goal = cfg.kind === 'challenge' ? `<p class="task">${fmt(cfg.ch.text)}</p>${starsLine()}` : `<p class="task">${esc(t('freeGoal', { l: LEVELS[cfg.level].label.toLowerCase(), c: col }))}</p>`;
+    const goal = cfg.kind === 'challenge' ? `<p class="task">${fmt(cfg.ch.text)}</p>${starsLine()}` : `<p class="task">${esc(t('freeGoal', { l: lvlName(cfg.level), c: col }))}</p>`;
     panel({
       title: cfg.kind === 'challenge' ? cfg.ch.title : t('gameTitle', { l: LEVELS[cfg.level].label }), sub: cfg.kind === 'challenge' ? t('chSub', { n: cfg.i + 1, m: CHALLENGES.length, c: col }) : t('freeSub'),
       body: `${goal}${cfg.kind === 'free' ? '<p class="small" id="gRated"></p>' : ''}<div class="statusRow"><span id="gStatus"></span><span id="gCount"></span></div><div id="gMoves">${moveList()}</div>` +
-        `<p><button id="gAna" class="mini hidden">${esc(t('bAnalyzeNow'))}</button></p>`,
+        `<p class="minis"><button id="gLook" class="mini"></button><button id="gAna" class="mini hidden">${esc(t('bAnalyzeNow'))}</button></p>`,
       ctl: ctlNow(),
     });
+    $('gLook').onclick = () => setLook(!c.look);
     $('gAna').onclick = () => { if (!c.over) c.peeked = true; openAnalysis(gameInfo()); };
     status();
   };
@@ -764,6 +776,7 @@ function startGame(cfg) {
     const s = $('gStatus'); if (!s) return;
     let k = '';
     if (c.over) k = 'sOver';
+    else if (c.view) k = 'sLook';
     else if (c.thinking) k = 'sThinking';
     else if (c.pos.turn === userTurn) k = c.pos.inCheck() ? 'sCheck' : 'sYour';
     s.textContent = k ? t(k) : '…';
@@ -772,11 +785,13 @@ function startGame(cfg) {
     const pb = $('pBody'); if (c.sans.length) pb.scrollTop = pb.scrollHeight;
     if ($('undoBtn')) $('undoBtn').disabled = !c.moves.length;
     // a free game counts for your level without hint, undo or a look at the analysis
-    if ($('gRated')) $('gRated').textContent = c.over ? '' : t(c.levelCounted ? 'rtCounted' : !rated() ? 'rtNoCount' : myMoves() >= QUIT_LOSS ? 'rtCountsQuit' : 'rtCounts');
+    if ($('gRated')) $('gRated').textContent = c.over ? '' : t(c.levelCounted ? 'rtCounted' : !rated() ? (c.look && !c.hints && !c.undone && !c.peeked ? 'rtNoCountLook' : 'rtNoCount') : myMoves() >= QUIT_LOSS ? 'rtCountsQuit' : 'rtCounts');
     // a free game can be stopped and analysed half way
-    if ($('gAna')) $('gAna').classList.toggle('hidden', c.over || cfg.kind !== 'free' || myMoves() < 3);
+    if ($('gAna')) $('gAna').classList.toggle('hidden', c.over || c.view || cfg.kind !== 'free' || myMoves() < 3);
+    const lb = $('gLook');
+    if (lb) { lb.textContent = t(c.look ? 'laOn' : 'laOff'); lb.setAttribute('aria-pressed', c.look); lb.classList.toggle('on', c.look); lb.classList.toggle('hidden', c.over || !!c.view); }
   };
-  const rated = () => cfg.kind === 'free' && !c.hints && !c.undone && !c.peeked;
+  const rated = () => cfg.kind === 'free' && !c.hints && !c.undone && !c.peeked && !c.looked;
   // one game for your level (finished, or stopped half way = a loss); also to the score server
   const countGame = s => {
     const g = { id: gameId(), l: cfg.level, s, c: cfg.side, t: Date.now(), nm: linkedName().toLowerCase() };   // nm: '' = no name yet
@@ -817,21 +832,22 @@ function startGame(cfg) {
   const resume = () => {
     show('game');
     setCtrl(c);
-    c.token++; c.thinking = false; c.animating = false; c.extra = []; c.tip = null;
+    c.token++; c.thinking = false; c.animating = false; c.extra = []; c.tip = null; c.view = null;
     board.finish(); board.sync(c.pos); board.setArrows([]); board.setSide(cfg.side);
     refreshMarks();
     draw();
     const st = c.pos.status();
     if (!c.over && st.over) return finish(st);
-    if (!c.over && c.pos.turn !== userTurn) computer();
+    if (!c.over && c.pos.turn !== userTurn) computer(); else watchOut();
   };
-  // returns false if the game was undone / restarted / left during the animation
-  const play = async m => {
+  // returns false if the game was undone / restarted / left during the animation; shown: the board already shows this move
+  const play = async (m, shown = false) => {
     const tok = c.token;
     c.extra = []; board.setArrows([]); msg('');
     c.moves.push(c.pos.uci(m)); c.sans.push(c.pos.san(m));
     c.animating = true;
-    await doMove(c, m);
+    if (shown) { c.pos.make(m); c.last = m; sel = -1; board.sync(c.pos); refreshMarks(); }
+    else await doMove(c, m);
     if (ctrl !== c || tok !== c.token) return false;
     c.animating = false;
     status();
@@ -856,13 +872,130 @@ function startGame(cfg) {
     const st = c.pos.status();
     if (st.over) return finish(st);
     status();
+    watchOut();
   };
   c.userMove = async m => {
     if (!c.canMove()) return;
+    if (c.look) return tryMove(m);
     c.token++;
     if (!(await play(m))) return;
     await after();
   };
+
+  // ---------- look ahead: first see what the opponent wants and what your move leads to, then decide ----------
+  const setLook = on => {
+    if (c.over || c.view) return;
+    c.look = cfg.look = on;
+    if (cfg.kind === 'free') put('look', on);
+    if (on) { c.looked = true; c.tip = null; }
+    else if (!myMoves() && !c.viewed) c.looked = false;   // switched off before it was used
+    c.extra = []; board.setArrows([]); msg(''); refreshMarks();
+    status();
+    watchOut();
+  };
+  // what the engine thinks of the position before your move (once per position, in the background)
+  const prepare = () => {
+    const key = c.moves.join(' ');
+    if (c.prep && c.prep.key === key) return c.prep;
+    const p = { key, fen: c.pos.fen(), e0: null, danger: null };
+    p.ready = (async () => {
+      // without the moves before it: the engine treats a position that was seen once before as a draw
+      const e0 = await ai.ask('think', p.fen, [], { timeMs: 800 });
+      const threat = e0 && e0.move ? await ai.ask('threat', p.fen, [], { timeMs: 500 }) : null;
+      if (!threat || threat.error) { if (c.prep === p) c.prep = null; return false; }
+      try { p.danger = dangerFor({ fen: p.fen, threat }); } catch (e) { console.warn(e); p.danger = { kind: 'hint', reasons: [{ k: 'laCalm' }] }; }
+      p.e0 = e0;
+      return true;
+    })();
+    return (c.prep = p);
+  };
+  // your turn: is there something to watch out for?
+  const watchOut = async () => {
+    if (!c.look || c.over || c.thinking || c.view || c.pos.turn !== userTurn) return;
+    const p = prepare();
+    if (!p.e0) msg(t('laWait'), 'hint');
+    if (!(await p.ready)) return;
+    if (ctrl !== c || c.prep !== p || !c.look || c.over || c.thinking || c.view || (c.tip && c.tip.key === p.key) || c.moves.join(' ') !== p.key) return;
+    const d = p.danger;
+    c.extra = d.sq !== undefined ? [{ sq: d.sq, kind: 'r' }] : [];
+    board.setArrows(d.arrow ? [d.arrow] : []);
+    msg(d.reasons.map(say).join(' '), d.kind);
+    refreshMarks();
+  };
+  // you picked a move: show it on the board, but it is not played yet
+  const tryMove = async m => {
+    const tok = ++c.token, p = prepare(), uci = c.pos.uci(m), name = san(c.pos.san(m));
+    const v = c.view = { m, uci, name, pos: c.pos.clone(), last: c.last, k: 0, busy: true, info: null, line: [] };
+    const gone = () => ctrl !== c || tok !== c.token || c.view !== v;
+    c.extra = []; c.tip = null; c.viewed = true; board.setArrows([]);
+    guardCtl(); setCtl(viewCtl()); status();
+    msg(t('laThinking', { m: name }), 'hint');
+    await doMove(v, m);
+    if (gone()) return;
+    const st = v.pos.status(), ok = await p.ready;
+    if (gone()) return;
+    const e1 = !ok ? null : st.over ? { score: 0, mate: null, pv: [] } : await ai.ask('think', v.pos.fen(), [], { timeMs: 800 });
+    if (gone()) return;
+    v.busy = false;
+    if (ok && e1 && !e1.error) {
+      let prev = null;
+      if (c.moves.length) { const q = new Position(cfg.fen); for (const u of c.moves.slice(0, -1)) q.make(q.parse(u)); prev = q.fen(); }
+      try { v.info = lookAhead({ fen: p.fen, prev, move: uci, e0: p.e0, e1, st }); v.line = v.info.line; } catch (e) { console.warn(e); }
+    }
+    showView();
+  };
+  // the position after your move and the first k moves of what can happen next
+  const viewAt = k => { const q = c.pos.clone(); let last = c.view.m; q.make(last); for (const u of c.view.line.slice(0, k)) { last = q.parse(u); q.make(last); } return { pos: q, last }; };
+  const showView = (extra = '') => {
+    const v = c.view, n = v.line.length, opp = t(cfg.side === 'w' ? 'black' : 'white'), more = extra && ' ' + extra;
+    setCtl(viewCtl());
+    if (!v.info) return msg(t('laFail', { m: v.name }) + more, 'hint');
+    if (v.k === 0) {
+      const r = v.info.reply && v.pos.parse(v.info.reply);
+      board.setArrows(r ? [{ from: mFrom(r), to: mTo(r), color: 'r' }] : []);
+      return msg(v.info.reasons.map(say).join(' ') + (more || (n ? ' ' + t('laMore') : '')), v.info.kind);
+    }
+    board.setArrows([]);
+    const name = san(viewAt(v.k - 1).pos.san(viewAt(v.k).last));
+    msg(t(v.k % 2 ? 'laStepOpp' : 'laStepYou', { a: v.k, b: n, c: opp, m: name }) + (v.k === n && v.info.sum ? ' ' + say(v.info.sum) : '') + more, v.k === n ? v.info.kind : 'hint');
+  };
+  const step = async d => {
+    const v = c.view;
+    if (!v || v.busy || v.k + d < 0 || v.k + d > v.line.length) return;
+    board.finish();
+    v.k += d;
+    if (d > 0) { const done = doMove(v, v.pos.parse(v.line[v.k - 1])); showView(); await done; }
+    else { Object.assign(v, viewAt(v.k)); board.sync(v.pos); refreshMarks(); showView(); }
+  };
+  const otherMove = () => {
+    if (!c.view) return;
+    c.token++; c.view = null; c.extra = [];
+    board.finish(); board.sync(c.pos); board.setArrows([]); refreshMarks();
+    guardCtl(); setCtl(ctlNow()); msg(''); status();
+    watchOut();
+  };
+  const playIt = async () => {
+    const v = c.view;
+    if (!v) return;
+    c.token++; c.view = null;
+    if (v.busy) ai.reset();   // don't wait for an answer nobody needs any more
+    board.finish();
+    if (v.k) board.sync(c.pos);
+    guardCtl(); setCtl(ctlNow());
+    if (!(await play(v.m, v.k === 0))) return;
+    await after();
+  };
+  const viewCtl = () => {
+    const v = c.view;
+    return [
+      { label: esc(t('laOther')), cls: 'ghost', id: 'laOther', fn: otherMove },
+      { label: '◀', cls: 'ghost sq', id: 'laPrev', aria: t('laPrev'), disabled: v.busy || v.k <= 0, fn: () => step(-1) },
+      { label: '▶', cls: 'ghost sq', id: 'laNext', aria: t('laNext'), disabled: v.busy || v.k >= v.line.length, fn: () => step(1) },
+      { label: esc(t('laPlay')), cls: 'go', id: 'laPlay', fn: playIt },
+    ];
+  };
+  c.keyNext = () => step(1);
+  c.keyPrev = () => step(-1);
   // tips in steps: 1 an idea in words, 2 which piece (or what the opponent wants), 3 the move with a blue arrow
   const hint = async () => {
     if (!c.canMove()) return;
@@ -902,7 +1035,7 @@ function startGame(cfg) {
     if (!c.moves.length) return;
     if (myMoves() > 0) c.undone = true;
     c.token++;
-    c.thinking = false; c.over = false; c.animating = false;
+    c.thinking = false; c.over = false; c.animating = false; c.view = null; c.prep = null;
     sel = -1;
     closeOverlays(); ai.reset(); board.finish();
     // take back to the last position where it was the player's turn, at least one of the player's moves
@@ -917,7 +1050,7 @@ function startGame(cfg) {
     setCtl(ctlNow());
     msg('');
     status();
-    if (c.pos.turn !== userTurn) computer();
+    if (c.pos.turn !== userTurn) computer(); else watchOut();
   };
   const finish = st => {
     c.over = true; c.thinking = false; setCtl(ctlNow()); status();
@@ -935,7 +1068,7 @@ function startGame(cfg) {
         const prev = store.d.ch[cfg.ch.id] || 0;
         if (stars > prev) { store.d.ch[cfg.ch.id] = stars; }
         text = t('needed', { n }) + (c.hints ? t('hintsUsed', { n: c.hints }) : '') + (stars < 3 ? t('forThree', { n: s[0] }) : t('perfect'));
-      } else { if (!c.counted) store.d.free.w++; text = t('beatComputer', { l: LEVELS[cfg.level].label.toLowerCase(), n }); }
+      } else { if (!c.counted) store.d.free.w++; text = t('beatComputer', { l: lvlName(cfg.level), n }); }
     } else if (lost) {
       sound.bad();
       title = t('lost');
@@ -974,7 +1107,7 @@ function startGame(cfg) {
   };
   c.firstTurn = c.pos.turn === WHITE ? 0 : 1;
   draw();
-  if (c.pos.turn !== userTurn) computer();
+  if (c.pos.turn !== userTurn) computer(); else watchOut();
 }
 
 function endDialog({ title, text, rate = '', rateDim = false, stars, buttons }) {
@@ -1264,8 +1397,10 @@ async function levelSync({ name = linkedName(), code = null, typed = false, quie
       const out = store.d.eloOut.filter(mine).slice(0, 50);
       const j = await syncLevel(name, out, code);
       if (!j.ok) { linkError(j.error, typed, !!code); return; }
-      const sent = new Set(out.map(g => g.id));
-      store.d.eloOut = store.d.eloOut.filter(g => !sent.has(g.id));
+      // only what the server really has: a game it doesn't know yet (a new level) waits for a newer server
+      const has = new Set((j.elo && Array.isArray(j.elo.hist) ? j.elo.hist : []).map(g => g && g.id));
+      const got = out.filter(g => has.has(g.id)).length;
+      store.d.eloOut = store.d.eloOut.filter(g => !has.has(g.id));
       // the server's level, plus games that finished while this was on its way
       const elo = cleanElo(j.elo);
       for (const g of store.d.eloOut.filter(mine)) addGame(elo, LEVELS[g.l] ? LEVELS[g.l].rating : START, g.s, g);
@@ -1274,7 +1409,7 @@ async function levelSync({ name = linkedName(), code = null, typed = false, quie
       link.failed = false;
       if (typed) { link.open = false; link.msg = t('rtWelcome', { n: j.name }); link.cls = 'good'; typed = false; }
       name = j.name; code = null;
-      if (!store.d.eloOut.some(mine)) break;
+      if (!got || !store.d.eloOut.some(mine)) break;
     }
   } finally {
     link.busy = false;
@@ -1361,15 +1496,21 @@ function drawRatingChart(box, E) {
 }
 
 // ---------- free game setup ----------
+let drawFree = () => {};
 function setupFree() {
-  let level = get('level', 'easy'), color = get('color', 'w');
+  let level = get('level', 'beginner'), color = get('color', 'w');
+  if (!LEVELS[level]) level = 'beginner';
   const draw = () => {
+    const look = !!get('look', false);   // can also be switched during a game
     for (const b of document.querySelectorAll('#levels button')) b.classList.toggle('on', b.dataset.l === level);
     for (const b of document.querySelectorAll('#colors button')) b.classList.toggle('on', b.dataset.c === color);
+    for (const b of document.querySelectorAll('#helps button')) { const on = (b.dataset.h === '1') === look; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
   };
+  drawFree = draw;
+  for (const b of document.querySelectorAll('#helps button')) b.onclick = () => { put('look', b.dataset.h === '1'); draw(); };
   for (const b of document.querySelectorAll('#levels button')) b.onclick = () => { level = b.dataset.l; draw(); };
   for (const b of document.querySelectorAll('#colors button')) b.onclick = () => { color = b.dataset.c; draw(); };
-  $('freeStart').onclick = () => openFree(level, color);
+  $('freeStart').onclick = () => openFree(level, color, !!get('look', false));
   draw();
 }
 

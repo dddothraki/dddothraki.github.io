@@ -1,9 +1,9 @@
 // Dddothraki 3D-Chess: languages (English, Dutch, German).
 // English texts live in app.js / lessons.js; lang-nl.js and lang-de.js hold the translations.
 // Choice: ?lang=nl in the link, else what you picked before (localStorage 'dddchess.lang'), else the device language.
-import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=5';   // same URL as in app.js
-import { NL } from './lang-nl.js?v=5';
-import { DE } from './lang-de.js?v=5';
+import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=6';   // same URL as in app.js
+import { NL } from './lang-nl.js?v=6';
+import { DE } from './lang-de.js?v=6';
 
 export const LANGS = ['en', 'nl', 'de'];
 const PACKS = { nl: NL, de: DE };
@@ -21,7 +21,7 @@ const EN = {
   hLessons: 'Lessons', hChallenges: 'Challenges', hFree: 'Play the computer',
   chIntro: 'Win from the position against the computer. Fewer moves = more stars. Stuck? Use the hint or undo.',
   lComputer: 'Computer', lYouPlay: 'You play', cWhite: '♔ White', cBlack: '♚ Black', cRandom: '🎲 Random',
-  easy: 'Easy', medium: 'Medium', hard: 'Hard',
+  beginner: 'Beginner', easy: 'Easy', medium: 'Medium', hard: 'Hard',
   freeStart: '▶ Start the game',
   freeTip: 'Tip: use 💡 Hint when you don\'t know what to play, and ↶ Undo to take back a mistake. That\'s how you learn fastest.',
   vFlip: 'Turn the board around', vTop: 'View from above', vReset: 'Reset the view', vSound: 'Sound on or off',
@@ -34,7 +34,7 @@ const EN = {
   menuLessons: '{n} lessons · {d} done',
   menuChallenges: '{n} positions to win · ★ {s}/{m}',
   menuFreeStats: 'Won {w} · lost {l} · draw {d}',
-  menuFreeSub: 'Easy, medium or hard',
+  menuFreeSub: 'Beginner, easy, medium or hard',
   startFirst: '▶ Start the first lesson', cont: '▶ Continue',
   allDone: '🏆 All lessons done!', allDoneSub: 'Now win the challenges',
   chapter: 'Chapter {n} · {t}', upNext: 'Up next', doneTag: 'Done',
@@ -147,6 +147,7 @@ const EN = {
   tMate: 'There is a forced mate in {n}! Look at all checks.',
   tThreatMate: 'Watch out! {c} threatens checkmate. Look for a defence.',
   tThreatShow: '{c} wants to play **{m}**.',
+  tThreatPromo: 'Watch out! {c} wants to promote a pawn. Stop it, or take the new piece.',
   tThreatPiece: 'Watch out! {c} threatens to win {y}.',
   tDefend: 'Protect {y} on {sq}, or move it to a safe square.',
   tWin: 'You can win material here. Look at captures and forks.',
@@ -166,7 +167,7 @@ const EN = {
   rtSuggest: 'Tip: **{l}** suits your level best now.',
   rtTable: 'All games and how it works', rtColRes: 'Result', rtColLvl: 'Your level',
   rsW: 'Won', rsL: 'Lost', rsD: 'Draw',
-  rtAbout: 'An estimate in Elo points, like on chess websites (not an official FIDE rating). It goes up when you win, more against a stronger computer. Games with 💡 Hint or ↶ Undo do not count. Stopping a game after 5 moves counts as a loss.',
+  rtAbout: 'An estimate in Elo points, like on chess websites (not an official FIDE rating). It goes up when you win, more against a stronger computer. Games with 💡 Hint, ↶ Undo or 👁 Look ahead do not count. Stopping a game after 5 moves counts as a loss.',
   rtGame: 'game {n}', rtStart: 'start', rtTip: 'game {n} · {res} vs {l}',
   rtChartAria: v => `Your level over ${v.n} ${v.n === 1 ? 'game' : 'games'}, now ${v.r}.`,
   rtProv: 'Provisional: your level settles after 10 games',
@@ -190,8 +191,37 @@ const EN = {
   rtBadCode: 'A name code has 8 letters and numbers, like ABCD-2345.',
   rtSlow: 'Too many tries. Try again later.', rtOffline: 'No connection. Try again later.',
   rtCounts: '🏅 This game counts for your level (no 💡 Hint or ↶ Undo).',
-  rtNoCount: 'This game no longer counts for your level: you used 💡 Hint, ↶ Undo or the analysis.',
+  rtNoCount: 'This game no longer counts for your level: you used 💡 Hint, ↶ Undo, 👁 Look ahead or the analysis.',
   rtEnd: '🏅 Your level: {a} → {b} ({d})',
+
+  // ---------- look ahead: see what your move leads to before you play it ----------
+  lHelp: 'Help', helpNone: 'On your own', helpLook: '👁 Look ahead',
+  laInfo: 'Look ahead: pick a move and first see what can happen next. Then you decide: play it or choose another move. These games don\'t count for your level.',
+  laOn: '👁 Look ahead: on', laOff: '👁 Look ahead: off',
+  laPlay: '✔ Play it', laOther: '✗ Other move', laPrev: 'One step back', laNext: 'One step ahead',
+  laWait: '👁 Checking what your opponent wants…', laThinking: '👁 **{m}** is not played yet. Looking ahead…',
+  laChoose: 'This move is not played yet. Choose **✔ Play it** or **✗ Other move**.',
+  laFail: 'Looking ahead did not work this time. You can still play **{m}**.',
+  sLook: '👁 Not played yet',
+  laCalm: 'No direct danger. Pick a move, then you first see what can happen.',
+  laReply: 'The best answer of {c} is **{m}** (red arrow).',
+  laMore: 'Press ▶ to look further.',
+  laStepYou: 'Step {a} of {b}: you play **{m}**.', laStepOpp: 'Step {a} of {b}: {c} plays **{m}**.',
+  laMate: 'This is checkmate! 🎉',
+  laStale: 'Stalemate: {c} has no move left but is not in check. That is a draw.', laDraw: 'This makes the game a draw.',
+  laLost: '{c} can force mate here, whatever you play. Make it as hard as you can.',
+  laMated1: 'Danger! {c} answers with **{m}**: checkmate.',
+  laMated: 'Danger! After this {c} can force mate in {n}, starting with **{m}**.',
+  laMissMate: 'You can play this, but there is a forced mate in {n} for you. Can you find it?',
+  laMissWin: 'You can play this, but another move wins material. Can you find it?',
+  laWorse: 'This makes your position weaker. Is there something better?',
+  laTrade: 'This can be a trade: {c} takes {y} and you take back.',
+  laSumMated: 'It ends in checkmate by {c}.', laSumMate: 'It ends in checkmate: you win!',
+  laSumPlus: 'So you win material: +{n} (pawn = 1, knight or bishop = 3, rook = 5, queen = 9).',
+  laSumMin: 'So you lose material: −{n} (pawn = 1, knight or bishop = 3, rook = 5, queen = 9).',
+  laSumBack: 'So you take something back, but not everything you lost.',
+  laSumEven: 'So nobody wins material.',
+  rtNoCountLook: 'This game does not count for your level: 👁 Look ahead is on.',
 };
 export const UI_EN = EN;   // for the translation checker
 

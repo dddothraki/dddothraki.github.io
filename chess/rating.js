@@ -25,10 +25,11 @@ export function addGame(state, opp, score, extra = {}) {
   return { r0, r1, d: r1 - r0 };
 }
 
-// the level that suits a rating best: a computer a little stronger than you
+// the level that suits a rating best: the strongest one you can be expected to beat about 3 times out of 10
 export function suggest(r, levels) {
-  let best = null, gap = Infinity;
-  for (const [k, L] of Object.entries(levels)) { const g = Math.abs(L.rating - (r + 100)); if (g < gap) { gap = g; best = k; } }
+  const list = Object.entries(levels).sort((a, b) => a[1].rating - b[1].rating);
+  let best = list[0][0];
+  for (const [k, L] of list) if (L.rating <= r + 150) best = k;
   return best;
 }
 

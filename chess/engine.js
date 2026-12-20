@@ -247,7 +247,8 @@ function pvLine(pos, first, max = 12) {
 
 /**
  * Find a move for the side to move.
- * opts: timeMs (thinking time), maxDepth, noise (centipawns of randomness; 0 = best move), nodeLimit
+ * opts: timeMs (thinking time), maxDepth, noise (centipawns of randomness; 0 = best move), nodeLimit,
+ * blunder (0..1: how often it doesn't look and just plays some move, for the beginner level)
  */
 export function think(pos, opts = {}) {
   const timeMs = opts.timeMs ?? 700, maxDepth = opts.maxDepth ?? 30, noise = opts.noise ?? 0;
@@ -256,6 +257,14 @@ export function think(pos, opts = {}) {
   for (let i = 0; i < history.length; i++) history[i] >>= 2;
   const root = pos.legal();
   if (!root.length) return { move: 0, score: pos.inCheck() ? -MATE : 0, depth: 0, pv: [], mate: null, nodes: 0 };
+  if (opts.blunder && Math.random() < opts.blunder) {
+    // some move without looking; not with the king when it doesn't have to (that looks silly, not like a beginner)
+    const other = root.filter(m => (pos.b[m & 127] & 7) !== KING);
+    const list = other.length ? other : root, m = list[Math.floor(Math.random() * list.length)];
+    return { move: m, score: 0, depth: 0, pv: [m], mate: null, nodes: 0 };
+  }
+  // the weaker levels only know what they find themselves, not what a deeper search (hint, look ahead) left in the table
+  if (noise > 0) clearTT();
   let best = root[0], bestScore = -INF, depthDone = 0;
   let scores = new Map();
   for (let depth = 1; depth <= maxDepth; depth++) {

@@ -1,7 +1,7 @@
 // Runs the chess engine in the background so the page keeps moving while the computer thinks.
 // Messages: { id, type: 'think' | 'threat' | 'judge', fen, moves: [uci...], opts } -> { id, ... }
 import { Position } from './rules.js';
-import { think, scoreMoves } from './engine.js';
+import { think, scoreMoves } from './engine.js?v=8';   // same number as V in app.js
 
 export function build(fen, moves) {
   const p = new Position(fen);

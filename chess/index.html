@@ -64,6 +64,11 @@
   .stars { color:var(--gold); font-size:18px; letter-spacing:1px; white-space:nowrap; }
   .stars i, #endStars i { color:#3a4a55; font-style:normal; }
   .opts { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  #levels { grid-template-columns:repeat(4,1fr); }
+  #helps { grid-template-columns:repeat(2,1fr); }
+  @media (max-width: 480px) { #levels { grid-template-columns:repeat(2,1fr); } }
+  .minis { display:flex; flex-wrap:wrap; gap:8px; }
+  .mini.on { border-color:var(--gold); color:var(--gold); }
   .opts button { background:#15222b; color:var(--ink); border:1px solid rgba(255,255,255,.12); padding:12px 4px; }
   .opts button.on { background:var(--gold); color:#111; border-color:var(--gold); }
   .label { font-size:12px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--muted); margin-top:6px; }
@@ -250,10 +255,13 @@
     <div class="head"><button class="ghost sq" data-back="menu" data-i18n-aria="aBack" aria-label="Back">←</button><h2 data-i18n="hFree">Play the computer</h2></div>
     <div id="levelCard"></div>
     <div class="label" data-i18n="lComputer">Computer</div>
-    <div class="opts" id="levels"><button data-l="easy" data-i18n="easy">Easy</button><button data-l="medium" data-i18n="medium">Medium</button><button data-l="hard" data-i18n="hard">Hard</button></div>
+    <div class="opts" id="levels"><button data-l="beginner" data-i18n="beginner">Beginner</button><button data-l="easy" data-i18n="easy">Easy</button><button data-l="medium" data-i18n="medium">Medium</button><button data-l="hard" data-i18n="hard">Hard</button></div>
     <p class="small" id="lvlInfo" style="margin:-4px 0 0"></p>
     <div class="label" data-i18n="lYouPlay">You play</div>
     <div class="opts" id="colors"><button data-c="w" data-i18n="cWhite">♔ White</button><button data-c="b" data-i18n="cBlack">♚ Black</button><button data-c="random" data-i18n="cRandom">🎲 Random</button></div>
+    <div class="label" data-i18n="lHelp">Help</div>
+    <div class="opts" id="helps"><button data-h="0" data-i18n="helpNone">On your own</button><button data-h="1" data-i18n="helpLook">👁 Look ahead</button></div>
+    <p class="small" style="margin:-4px 0 0" data-i18n="laInfo">Look ahead: pick a move and first see what can happen next. Then you decide: play it or choose another move. These games don't count for your level.</p>
     <button id="freeStart" class="go big" style="margin-top:10px;text-align:center" data-i18n="freeStart">▶ Start the game</button>
     <p class="small" data-i18n="freeTip">Tip: use 💡 Hint when you don't know what to play, and ↶ Undo to take back a mistake. That's how you learn fastest.</p>
   </div>
@@ -283,7 +291,7 @@
   <div class="sheet"><div id="endStars"></div><h2 id="endTitle"></h2><p id="endText"></p><p id="endRate" class="hidden"></p><div id="endBtns"></div></div>
 </div>
 
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=8"></script>
 <script>
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

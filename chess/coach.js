@@ -200,7 +200,7 @@ function explain(ply, pos, evals, moves, plies) {
       const y = bigTaken(r.taken, mover, loss);
       const replySan = reply ? A.san(reply) : null;
       if (reply && isForkAfter(A, reply)) { R.push({ k: 'rForkAgainst', v: { m: replySan, c: sideOf(them) } }); ply.learn = 'fork'; }
-      else if (y && reply && mTo(reply) === to && (A.b[to] & 7) === y) { R.push({ k: 'rHangs', v: { y, sq: sqName(to), c: sideOf(them) } }); ply.learn = 'hanging'; }
+      else if (y && reply && mTo(reply) === to && (A.b[to] & 7) === y && !A.attackers(to, mover).length) { R.push({ k: 'rHangs', v: { y, sq: sqName(to), c: sideOf(them) } }); ply.learn = 'hanging'; }
       else if (y) { R.push({ k: 'rLoses', v: { y, m: replySan } }); ply.learn = 'hanging'; }
       else { R.push({ k: 'rLosesMat', v: { m: replySan } }); ply.learn = 'hanging'; }
     } else if (missed >= 2) {
@@ -293,37 +293,135 @@ function summarize(plies, user) {
 export function tipFor({ fen, moves, best, threat }) {
   const pos = new Position(fen);
   for (const u of moves) pos.make(pos.parse(u));
-  const us = pos.turn, them = us ^ 8;
+  const us = pos.turn;
   const bm = best && best.move ? pos.parse(best.move) : 0;
   if (!bm) return null;
   const piece = pos.b[mFrom(bm)] & 7;
   const look = { k: 'tLookPiece', v: { y: piece, sq: sqName(mFrom(bm)) }, sq: mFrom(bm) };
   const s3 = { k: 'tTry', v: { m: pos.san(bm) }, arrow: { from: mFrom(bm), to: mTo(bm), color: 'b' }, why: whyMove(pos, best) };
-  const opp = sideOf(them);
 
   if (pos.inCheck()) return { s1: { k: 'tCheck' }, s2: look, s3 };
   if (best.mate !== null && best.mate > 0) return { s1: { k: best.mate === 1 ? 'tMate1' : 'tMate', v: { n: best.mate } }, s2: look, s3 };
 
-  let tq = null, tm = 0;
-  if (threat && threat.move && threat.fen) { tq = new Position(threat.fen); tm = tq.parse(threat.move); }
-  if (tq && tm && threat.mate !== null && threat.mate > 0) {
-    return { s1: { k: 'tThreatMate', v: { c: opp } }, s2: { k: 'tThreatShow', v: { c: opp, m: tq.san(tm) }, arrow: { from: mFrom(tm), to: mTo(tm), color: 'r' } }, s3 };
-  }
+  const danger = threatOf(threat, us);
+  if (danger && danger.mate) return { s1: danger.s1, s2: danger.s2, s3 };
   // a material win must also show in the engine's score (lines can stop in the middle of a trade)
   const gain = playLine(pos, best.pv, us).bal - balance(pos, us);
   if (gain >= 2 && best.score - balance(pos, us) * 100 >= 150) return { s1: { k: 'tWin' }, s2: look, s3 };
-  if (tq && tm) {
-    const r = playLine(tq, threat.pv, them);
-    const tg = r.bal - balance(tq, them);
-    const y = bigTaken(r.taken, us, tg);
-    if (tg >= 2 && y && threat.score - balance(tq, them) * 100 >= 150) {
-      const target = r.taken.find(x => x.side === us && x.t === y);
-      const sq = target ? target.sq : sqName(mTo(tm));
-      return { s1: { k: 'tThreatPiece', v: { c: opp, y } }, s2: { k: 'tDefend', v: { y, sq }, sq: sqIndex(sq), arrow: { from: mFrom(tm), to: mTo(tm), color: 'r' } }, s3 };
-    }
-  }
+  if (danger) return { s1: danger.s1, s2: danger.s2, s3 };
   // nothing sharp: a general idea
   return { s1: { k: generalTip(pos, bm) }, s2: look, s3 };
+}
+
+// what the opponent (to move in threat.fen) threatens: mate or winning a piece of `us`. Two reasons s1 and s2 (with square and arrow), or null.
+function threatOf(threat, us) {
+  if (!threat || !threat.move || !threat.fen) return null;
+  const q = new Position(threat.fen), m = q.parse(threat.move), them = us ^ 8, opp = sideOf(them);
+  if (!m) return null;
+  const arrow = { from: mFrom(m), to: mTo(m), color: 'r' };
+  if (threat.mate !== null && threat.mate > 0) return { mate: true, s1: { k: 'tThreatMate', v: { c: opp } }, s2: { k: 'tThreatShow', v: { c: opp, m: q.san(m) }, arrow } };
+  const r = playLine(q, threat.pv, them);
+  const gain = r.bal - balance(q, them);
+  const y = bigTaken(r.taken, us, gain);
+  if (gain < 2 || threat.score - balance(q, them) * 100 < 150) return null;
+  const promotes = (threat.pv || []).slice(0, 5).some((u, i) => i % 2 === 0 && u.length === 5);
+  if (promotes && (!y || gain >= 8)) return { mate: false, s1: { k: 'tThreatPromo', v: { c: opp } }, s2: { k: 'tThreatShow', v: { c: opp, m: q.san(m) }, arrow } };
+  if (!y) return null;
+  const target = r.taken.find(x => x.side === us && x.t === y);
+  const sq = target ? target.sq : sqName(mTo(m));
+  return { mate: false, s1: { k: 'tThreatPiece', v: { c: opp, y } }, s2: { k: 'tDefend', v: { y, sq }, sq: sqIndex(sq), arrow } };
+}
+
+/**
+ * Look ahead, before you move: is there something to watch out for?
+ * Returns { kind, reasons, sq, arrow } (reasons are { k, v }).
+ */
+export function dangerFor({ fen, threat }) {
+  const pos = new Position(fen);
+  if (pos.inCheck()) return { kind: 'bad', reasons: [{ k: 'tCheck' }] };
+  const d = threatOf(threat, pos.turn);
+  if (d) return { kind: 'bad', reasons: [d.s1, d.s2], sq: d.s2.sq, arrow: d.s2.arrow };
+  return { kind: 'hint', reasons: [{ k: 'laCalm' }] };
+}
+
+/**
+ * Look ahead, after you picked a move that is not played yet: what can the opponent do, and is that a problem?
+ * fen: the position with you to move; prev: the position before the opponent's last move (or null); move: your move (uci);
+ * e0 / e1: engine results for the position before and after your move; st: the status after your move (knows about repetition).
+ * Never gives away the better move. Returns { kind: good | hint | bad, reasons, reply (uci or null), line (uci, from the opponent's reply), sum }.
+ */
+export function lookAhead({ fen, prev, move, e0, e1, st }) {
+  const P = new Position(fen), us = P.turn, them = us ^ 8, opp = sideOf(them), m = P.parse(move), to = mTo(m);
+  const A = P.clone(); A.make(m);
+  if (!st) st = A.status();
+  if (st.kind === 'mate') return { kind: 'good', reasons: [{ k: 'laMate' }], reply: null, line: [], sum: null };
+  if (st.over) return { kind: e0.score > 150 ? 'bad' : 'hint', reasons: [{ k: st.kind === 'stalemate' ? 'laStale' : 'laDraw', v: { c: opp } }], reply: null, line: [], sum: null };
+
+  const pv = e1.pv || [], before = e0.score, after = -e1.score, worse = cpGap(before, after);
+  const bal0 = balance(P, us), balPrev = prev ? balance(new Position(prev), us) : bal0;
+  const r = playLine(A, pv, us), loss = bal0 - r.bal;
+  const rep = pv[0] ? A.parse(pv[0]) : 0, repSan = rep ? A.san(rep) : null;
+  const isBest = move === e0.move;   // the engine's own choice never gets "there is something better"
+  const R = [];
+  let kind = 'good', named = false;   // named: the text already tells the opponent's move
+  if (e1.mate !== null && e1.mate > 0) {
+    named = true;
+    if (e0.mate !== null && e0.mate < 0 && e1.mate >= -e0.mate - 1) { R.push({ k: 'laLost', v: { c: opp } }); kind = 'hint'; named = false; }
+    else { R.push({ k: e1.mate === 1 ? 'laMated1' : 'laMated', v: { n: e1.mate, m: repSan, c: opp } }); kind = 'bad'; }
+  } else if (e1.mate !== null && e1.mate < 0) {
+    // mate, but a quick one was possible: let the player look for it
+    if (!isBest && e0.mate !== null && e0.mate > 0 && e0.mate <= 3 && -e1.mate > e0.mate - 1) { R.push({ k: 'laMissMate', v: { n: e0.mate } }); kind = 'hint'; }
+    else R.push({ k: isBest || (e0.mate !== null && e0.mate > 0 && -e1.mate <= e0.mate - 1) ? 'rBest' : 'rGood' }, { k: 'rMateComing', v: { n: -e1.mate } });
+  } else if (worse >= 80 && loss >= 1 && rep) {
+    // this costs something, also when you were already far ahead or behind
+    const y = bigTaken(r.taken, us, loss);
+    named = true;
+    if (loss >= 2 && isForkAfter(A, rep)) R.push({ k: 'rForkAgainst', v: { m: repSan, c: opp } });
+    else if (y && mTo(rep) === to && (A.b[to] & 7) === y && !A.attackers(to, us).length) { R.push({ k: 'rHangs', v: { y, sq: sqName(to), c: opp } }); }
+    else if (y) R.push({ k: 'rLoses', v: { y, m: repSan } });
+    else R.push({ k: 'rLosesMat', v: { m: repSan } });
+    kind = loss >= 2 ? 'bad' : 'hint';
+  } else if (!isBest && e0.mate !== null && e0.mate > 0) {
+    R.push({ k: 'laMissMate', v: { n: e0.mate } }); kind = 'hint';
+  } else {
+    const missed = playLine(P, e0.pv, us).bal - r.bal;   // what the best move wins more than this one
+    if (!isBest && missed >= 2 && worse >= 120) { R.push({ k: 'laMissWin' }); kind = 'hint'; }
+    else if (!isBest && worse >= 60 && isEarlyQueen(P, m)) { R.push({ k: 'rEarlyQueen' }); kind = 'hint'; }
+    else if (!isBest && worse >= 130) { R.push({ k: 'laWorse' }); kind = 'hint'; }
+    else {
+      // counted from before the opponent's last move, so taking back after a trade is not "winning" a piece
+      const win = playLine(P, [move, ...pv], us), gain = win.bal - balPrev;
+      if (gain >= 2 && after - balPrev * 100 >= 150) { const a = bigTaken(win.taken, them, gain); R.push(a ? { k: 'rWins', v: { a } } : { k: 'rWinsMat' }); }
+      if (isFork(A, to) && r.bal >= bal0) R.push({ k: 'rFork' });
+      if (!R.length) R.push({ k: isBest ? 'rBest' : 'rGood' });
+      // the opponent takes something and you take back: that is a trade, not a loss
+      const victim = rep ? A.b[mTo(rep)] & 7 : 0;
+      if (victim > PAWN && pv[1]) { const B = A.clone(); B.make(rep); const back = B.parse(pv[1]); if (back && mTo(back) === mTo(rep)) { R.push({ k: 'laTrade', v: { c: opp, y: victim } }); named = true; } }
+    }
+  }
+  if (rep && !named) R.push({ k: 'laReply', v: { c: opp, m: repSan } });
+
+  // a few moves further: the reply, your answer, and so on. At least 3 moves; longer when a trade or a trick is still going on
+  // (until the material is what the verdict above is about), or to show the mate. Without a clear end: no sum.
+  const at = k => { const q = A.clone(); for (const u of pv.slice(0, k)) q.make(q.parse(u)); return q; };
+  const max = Math.min(8, pv.length);
+  let n = Math.min(3, max), sum = null;
+  if (e1.mate !== null) {
+    n = max;
+    const q = at(n);
+    if (q.status().kind === 'mate') sum = q.turn === us ? { k: 'laSumMated', v: { c: opp } } : { k: 'laSumMate' };
+  } else if (max) {
+    while (n < max && balance(at(n), us) !== r.bal) n++;
+    const bal = balance(at(n), us), d = bal - bal0, adv = after - bal0 * 100;
+    if (bal !== r.bal || (d >= 2 && adv < 50) || (d <= -2 && adv > -50) || (d === 0 && R[0].k === 'laWorse')) { n = Math.min(3, max); }   // the engine sees it differently: don't count
+    else if (d < 0) sum = { k: 'laSumMin', v: { n: -d } };
+    else if (d === 0) sum = { k: 'laSumEven' };
+    else if (bal > balPrev) sum = { k: 'laSumPlus', v: { n: bal - balPrev } };
+    else if (bal === balPrev) sum = { k: 'laSumEven' };   // you only take back what was taken
+    else sum = { k: 'laSumBack' };                        // you take something back, but not everything
+  }
+  const line = pv.slice(0, n);
+  return { kind, reasons: R, reply: pv[0] || null, line, sum };
 }
 
 function sqIndex(name) { return (name.charCodeAt(0) - 97) + (name.charCodeAt(1) - 49) * 16; }
