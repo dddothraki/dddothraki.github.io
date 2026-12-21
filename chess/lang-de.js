@@ -293,6 +293,8 @@ export const DE = {
     opMoreWaiting: "Es warten noch {n} Varianten.",
     opToList: "Zu den Eröffnungen",
     // puzzles
+    pzStuck: "Der Computer hat nicht geantwortet. Tippe auf Lösung für den Rest.",
+    pzMenuSeen: "Du hast dir die Lösung von heute angesehen · morgen ein neues",
     mPuzzle: "🧩 Rätsel des Tages",
     hPuzzle: "Rätsel",
     pzMenuNew: "Jeden Tag ein neues Rätsel",
@@ -329,7 +331,7 @@ export const DE = {
     pzStreakUp: "🔥 {n} Tage in Folge!",
     pzStreakBest: "🔥 {n} Tage in Folge: dein bester Wert!",
     pzStreakStart: "🔥 Deine Serie hat begonnen: Komm morgen wieder!",
-    pzNoStreak: "Mit angesehener Lösung zählt heute nicht für deine Serie.",
+    pzNoStreak: "Mit angesehener Lösung zählt heute nicht: Deine Serie beginnt morgen neu.",
     pzWrong: "Der nicht. Schau noch einmal!",
     pzWrongHint: "Der nicht. Brauchst du einen Tipp?",
     pzHintFork: "Such eine Gabel: eine Figur, die zwei auf einmal angreift.",

@@ -2,8 +2,8 @@
 import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN } from './rules.js';
 // lessons.js, i18n.js and lang-*.js carry ?v=: steps are matched by number, so they must always be the same version.
 // Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
-import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=10';
-import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=10';
+import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=11';
+import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=11';
 import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, lineLen, LEARN, QUICK_MATE } from './coach.js?v=14';   // keep ?v= the same as V
 import { addGame, suggest, signed, START } from './rating.js?v=14';
 import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=14';
@@ -246,7 +246,7 @@ function renderMenu() {
   const sr = online.savedRoom();
   $('mFriend').textContent = sr ? t('frMenuBack', { c: sr.code }) : t('frMenuSub');
   const pd = puzzle.data(), ps = puzzle.streak(pd);
-  $('mPuzzle').textContent = !puzzle.count() ? '' : puzzle.solvedToday(pd) ? t('pzMenuDone', { n: ps }) : ps ? t('pzMenuKeep', { n: ps }) : t('pzMenuNew');
+  $('mPuzzle').textContent = !puzzle.count() ? '' : puzzle.solvedToday(pd) ? t('pzMenuDone', { n: ps }) : puzzle.shownToday(pd) ? t('pzMenuSeen') : ps ? t('pzMenuKeep', { n: ps }) : t('pzMenuNew');
   const oc = optrain.counts();
   $('mOpenings').textContent = oc.due ? t('opMenuDue', { n: oc.due }) : oc.learned ? t('opMenuLearned', { a: oc.learned, b: oc.all }) : t('opMenuNew');
   const pc = practice.counts();
@@ -2489,7 +2489,8 @@ function renderPuzzles() {
     <div class="opts" id="pzLevels">${['mine', 'easy', 'medium', 'hard'].map(k => `<button data-v="${k}" class="${k === pzLevel ? 'on' : ''}" aria-pressed="${k === pzLevel}">${esc(pzLevelName(k))}</button>`).join('')}</div>
     <button id="pzNext" class="go big mid">${esc(t('pzNextGo'))}</button>
     <p class="small">${esc(d.n ? t('pzStats', { r: d.r, a: d.ok, b: d.n }) : t('pzStatsNew', { r: d.r }))}</p>`;
-  $('pzDaily').onclick = () => openPuzzle(di, { daily: true });
+  // the day of the click counts (not the day the screen was drawn: it may have stayed open overnight)
+  $('pzDaily').onclick = () => { const day = puzzle.dayKey(); if (day !== today) return renderPuzzles(); openPuzzle(puzzle.dailyIndex(day), { daily: true, day }); };
   $('pzNext').onclick = () => openPuzzle(puzzle.next(pzLevel), { more: true });
   for (const b of $('pzLevels').querySelectorAll('button')) b.onclick = () => { pzLevel = b.dataset.v; put('pzLevel', pzLevel); renderPuzzles(); };
 }
@@ -2501,15 +2502,17 @@ function openPuzzle(i, opts = {}) {
   runPuzzle(p, opts);
 }
 
-function runPuzzle(p, { daily = false, more = false, seen = [] } = {}) {
-  const d0 = puzzle.data();
-  // only the first try of a puzzle changes your puzzle level; the daily one only counts for the streak once a day
-  const first = daily ? !d0.days[puzzle.dayKey()] : !d0.seen.includes(p.i);
+function runPuzzle(p, { daily = false, more = false, seen = [], day = puzzle.dayKey() } = {}) {
+  // only the first try of a puzzle changes your puzzle level; the daily one only counts for the streak once a day.
+  // The day is the day you started it (a puzzle started before midnight still counts for that day).
+  const first = puzzle.firstTry(p.i, daily, day), startR = puzzle.data().r;
+  let failed = false;
+  const fail = () => { if (first && !failed) { failed = true; puzzle.fail(p.i, { daily, day }); } };
   const start = new Position(p.fen);
   const side = start.turn === WHITE ? 'b' : 'w', userTurn = side === 'w' ? WHITE : BLACK;
   const mateN = /^mate(\d)$/.test(p.theme) ? +p.theme.slice(4) : 0;
   const c = {
-    pos: start.clone(), last: 0, extra: [], busy: true, solved: false, shown: false, idx: 0, off: false, wrong: 0, hint: 0, moves: [], mine: 0,
+    pos: start.clone(), last: 0, extra: [], busy: true, solved: false, shown: false, idx: 0, off: false, wrong: 0, hint: 0, hstep: 0, moves: [], mine: 0,
     canMove: () => !c.solved && !c.busy && c.pos.turn === userTurn,
     baseMarks: () => [...stdMarks(c.pos, c.last), ...c.extra],
   };
@@ -2537,13 +2540,14 @@ function runPuzzle(p, { daily = false, more = false, seen = [] } = {}) {
   const solved = () => {
     c.solved = true; c.busy = false; c.extra = []; board.setArrows([]);
     const clean = !c.wrong && !c.hint && !c.shown;
-    const r = puzzle.done(p.i, { daily, clean, shown: c.shown, first });
+    const r = puzzle.done(p.i, { daily, clean, shown: c.shown, first: first && !failed, day });
+    if (failed) { r.before = r.after = puzzle.data().r; }
     if (!c.shown) sound.good();
     let lines = [];
     if (c.shown) lines.push(t('pzShown'));
     else lines.push(clean ? t('pzClean') : t('pzSolved'));
     if (first) {
-      const dr = r.after - r.before;
+      const dr = r.after - startR;
       lines.push(t('pzRating', { r: r.after, d: dr > 0 ? '+' + dr : dr < 0 ? String(dr) : '±0' }));
     }
     if (daily && r.counted) lines.push(r.streak > 1 ? t(r.newBest ? 'pzStreakBest' : 'pzStreakUp', { n: r.streak }) : t('pzStreakStart'));
@@ -2565,7 +2569,7 @@ function runPuzzle(p, { daily = false, more = false, seen = [] } = {}) {
     c.pos = before; c.last = lastBefore;
     board.sync(c.pos); refreshMarks();
     c.busy = false;
-    c.wrong++;
+    c.wrong++; fail();
     if (c.wrong >= 2 && !c.hint && $('hintBtn')) $('hintBtn').classList.add('pulse');
   };
   const play = async (m, wait = 0) => {
@@ -2585,7 +2589,7 @@ function runPuzzle(p, { daily = false, more = false, seen = [] } = {}) {
       if (ctrl !== c) return false;
       m = r.move ? c.pos.parse(r.move) : 0;
     }
-    if (!m) return false;
+    if (!m) { c.busy = false; msg(t('pzStuck'), 'hint'); return false; }   // the computer gave no answer: let the solution button work
     if (!(await play(m, 380))) return false;
     c.idx++;
     c.busy = false;
@@ -2602,7 +2606,7 @@ function runPuzzle(p, { daily = false, more = false, seen = [] } = {}) {
     if (right || st.kind === 'mate') {
       c.extra = []; board.setArrows([]);
       if (!(await play(m))) return;
-      c.idx++; c.mine++;
+      c.idx++; c.mine++; c.hstep = 0;
       if (st.kind === 'mate' || (!c.off && c.idx >= p.line.length)) return solved();
       if (!(await answer())) return;
       msg(t('keepGoing'), 'good');
@@ -2618,7 +2622,7 @@ function runPuzzle(p, { daily = false, more = false, seen = [] } = {}) {
       if (r.mate !== null && r.mate < 0 && -r.mate <= left) {
         c.off = true; c.extra = []; board.setArrows([]);
         if (!(await play(m))) return;
-        c.idx++; c.mine++;
+        c.idx++; c.mine++; c.hstep = 0;
         if (!(await answer())) return;
         msg(t('keepGoing'), 'good');
         return;
@@ -2641,16 +2645,16 @@ function runPuzzle(p, { daily = false, more = false, seen = [] } = {}) {
       mv = r.move ? c.pos.parse(r.move) : 0;
     }
     if (!mv) return;
-    c.hint++;
+    c.hint++; c.hstep++; fail();
     c.extra = [{ sq: mFrom(mv), kind: 'hint' }];
-    if (c.hint === 1) msg('💡 ' + (c.mine === 0 && p.theme === 'fork' ? t('pzHintFork') : c.mine === 0 && p.theme === 'free' ? t('pzHintFree') : t('hintPiece')), 'hint');
+    if (c.hstep === 1) msg('💡 ' + (c.mine === 0 && p.theme === 'fork' ? t('pzHintFork') : c.mine === 0 && p.theme === 'free' ? t('pzHintFree') : t('hintPiece')), 'hint');
     else { board.setArrows([{ from: mFrom(mv), to: mTo(mv), color: 'b' }]); msg(t('hintArrow'), 'hint'); }
     refreshMarks();
   };
 
   const solution = async () => {
     if (c.busy || c.solved) return;
-    c.busy = true; c.shown = true;
+    c.busy = true; c.shown = true; fail();
     c.pos = start.clone(); c.last = 0; c.extra = []; c.idx = 0; c.moves = []; c.off = false; c.mine = 0;
     board.sync(c.pos); board.setArrows([]); refreshMarks();
     msg(t('watch'), 'hint');
@@ -2717,7 +2721,7 @@ function renderOpenings() {
     <p class="small" style="margin:0">${esc(t({ beginner: 'opBeginnerSub', intermediate: 'opIntermediateSub', advanced: 'opAdvancedSub' }[d.level]))}</p>
     <div class="tiles">${tile(n.fresh, 'opNew')}${tile(n.due, 'opDue')}${tile(n.learned, 'opLearned')}</div>
     ${set.length ? `<button id="opGo" class="go big mid">${esc(t('opGo', { n: set.length }))}</button>`
-      : n.all ? `<p class="task">${esc(t('opAllDone'))}${n.next < Infinity ? ' ' + esc(n.next - Date.now() < 864e5 ? t('opToday') : nextBack(Math.round((n.next - Date.now()) / 864e5))) : ''}</p><button id="opAny" class="ghost">${esc(t('opAny'))}</button>`
+      : n.all ? `<p class="task">${esc(t('opAllDone'))}${n.next < Infinity ? ' ' + esc(n.next < optrain.dayStart(1) ? t('opToday') : nextBack(Math.round((n.next - optrain.dayStart(0)) / 864e5))) : ''}</p><button id="opAny" class="ghost">${esc(t('opAny'))}</button>`
         : `<p class="task">${esc(t('opNoneOn'))}</p>`}
     <div class="label">${esc(t('opCourses'))}</div>
     ${cards}`;
@@ -2750,7 +2754,8 @@ function runLine(S, mode = null) {
   guardCtl();
   if (!l) return openingsDone(S);
   const st = optrain.stateOf(l.id);
-  mode = mode || (st ? 'test' : 'learn');   // a new line: first with arrows, then from memory
+  // a new line: first with arrows, then from memory (a line you know the start of from an easier level: from memory at once)
+  mode = mode || (st || optrain.knowsStart(l) ? 'test' : 'learn');
   const side = l.course.side, userTurn = side === 'w' ? WHITE : BLACK;
   const c = {
     pos: new Position(), last: 0, extra: [], busy: true, done: false, idx: 0, mist: 0, line: l, mode,
@@ -2805,7 +2810,7 @@ function runLine(S, mode = null) {
       const ok = c.mist === 0;
       const s = optrain.done(l.id, ok);
       if (S.res[S.k] === undefined) S.res[S.k] = ok;
-      if (ok) { sound.good(); msg('✅ ' + t('opRight'), 'good'); text = s.n >= optrain.LEARNED ? t('opLearnedNow') : t('opBack', { n: optrain.DAYS[Math.min(s.n, optrain.DAYS.length) - 1] }); }
+      if (ok) { sound.good(); msg('✅ ' + t('opRight'), 'good'); text = s.n >= optrain.LEARNED ? t('opLearnedNow') : s.due < optrain.dayStart(1) ? t('opAgainSoon') : t('opBack', { n: Math.round((s.due - optrain.dayStart(0)) / 864e5) }); }
       else {
         msg(t('opMistakes', { n: c.mist }), 'hint');
         text = t('opAgainSoon');
@@ -2852,7 +2857,7 @@ function runLine(S, mode = null) {
       return next();
     }
     if (mode === 'learn') return reject(m, t('opFollow', { m: san(want) }));
-    c.mist++;
+    c.mist++; c.hinted = false;   // one mistake, not two (the hint before it doesn't count again)
     await reject(m, t('opWrong'));
     if (ctrl !== c) return;
     // after a mistake: show which move it is
@@ -2909,6 +2914,13 @@ async function init() {
   $('goFriend').onclick = () => show('friend');
   $('goPuzzle').onclick = () => show('puzzles');
   $('goOpenings').onclick = () => show('openings');
+  // back in the app (maybe the next day): the daily puzzle and the lines to practise may have changed
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (!$('menu').classList.contains('hidden')) renderMenu();
+    if (!$('puzzles').classList.contains('hidden')) renderPuzzles();
+    if (!$('openings').classList.contains('hidden')) renderOpenings();
+  });
   for (const b of document.querySelectorAll('[data-back]')) b.onclick = () => show(b.dataset.back);
   $('vFlip').onclick = () => board && board.flip();
   $('vTop').onclick = () => { if (!board) return; board.topView(!board.isTop); $('vTop').classList.toggle('on', board.isTop); };

@@ -1,9 +1,9 @@
 // Dddothraki 3D-Chess: languages (English, Dutch, German).
 // English texts live in app.js / lessons.js; lang-nl.js and lang-de.js hold the translations.
 // Choice: ?lang=nl in the link, else what you picked before (localStorage 'dddchess.lang'), else the device language.
-import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=10';   // same URL as in app.js
-import { NL } from './lang-nl.js?v=10';
-import { DE } from './lang-de.js?v=10';
+import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=11';   // same URL as in app.js
+import { NL } from './lang-nl.js?v=11';
+import { DE } from './lang-de.js?v=11';
 
 export const LANGS = ['en', 'nl', 'de'];
 const PACKS = { nl: NL, de: DE };
@@ -306,6 +306,8 @@ const EN = {
   opMoreWaiting: "{n} more lines are waiting.",
   opToList: "To the openings",
   // puzzles
+  pzStuck: "The computer did not answer. Tap Solution to see the rest.",
+  pzMenuSeen: "You looked at today's solution · a new one tomorrow",
   mPuzzle: "🧩 Daily puzzle",
   hPuzzle: "Puzzles",
   pzMenuNew: "A new puzzle every day",
@@ -342,7 +344,7 @@ const EN = {
   pzStreakUp: "🔥 {n} days in a row!",
   pzStreakBest: "🔥 {n} days in a row: your best ever!",
   pzStreakStart: "🔥 Your streak has started: come back tomorrow!",
-  pzNoStreak: "With the solution shown, today does not count for your streak.",
+  pzNoStreak: "With the solution shown, today does not count: your streak starts again tomorrow.",
   pzWrong: "Not this one. Look again!",
   pzWrongHint: "Not this one. Need a hint?",
   pzHintFork: "Look for a fork: one piece that attacks two at once.",

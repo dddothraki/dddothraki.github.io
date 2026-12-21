@@ -63,11 +63,21 @@ export function pick(n = 5, { fresh = true, due = true, any = false } = {}, d = 
   return out;
 }
 
-// a line was played. ok: all moves right the first time (after learning it with arrows, the first time from memory counts)
+// the start of a day in your own time zone: 0 today, 1 tomorrow ...
+export function dayStart(days = 0, now = Date.now()) { const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + days); return d.getTime(); }
+// do you know the start of this line already (from an easier level)?
+export function knowsStart(line, d = data()) {
+  const pre = line.course.id + ':';
+  return Object.keys(d.lines).some(k => k.startsWith(pre) && d.lines[k].n > 0 && (line.moves.join(' ') + ' ').startsWith(k.slice(pre.length) + ' '));
+}
+
+// a line was played. ok: all moves right the first time (after learning it with arrows, the first time from memory counts).
+// Played again before it was due (Again, Practise anyway): a mistake still counts, but right doesn't move it further.
 export function done(id, ok, now = Date.now()) {
-  const d = data(), s = d.lines[id] || { n: 0, due: now, seen: 0 };
+  const d = data(), had = d.lines[id], s = had || { n: 0, due: now, seen: 0 };
   s.seen++;
-  if (ok) { s.n++; s.due = now + DAYS[Math.min(s.n, DAYS.length) - 1] * DAY; }
+  if (ok && had && s.due > now) { save(d); return s; }
+  if (ok) { s.n++; s.due = dayStart(DAYS[Math.min(s.n, DAYS.length) - 1], now); }   // from the start of that day
   else { s.n = 0; s.due = now + 10 * 60000; }   // a mistake: again in 10 minutes (and again in this set)
   d.lines[id] = s;
   save(d);

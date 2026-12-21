@@ -293,6 +293,8 @@ export const NL = {
     opMoreWaiting: "Er wachten nog {n} lijnen.",
     opToList: "Naar de openingen",
     // puzzles
+    pzStuck: "De computer gaf geen antwoord. Tik op Oplossing voor de rest.",
+    pzMenuSeen: "Je bekeek de oplossing van vandaag · morgen een nieuwe",
     mPuzzle: "🧩 Puzzel van de dag",
     hPuzzle: "Puzzels",
     pzMenuNew: "Elke dag een nieuwe puzzel",
@@ -329,7 +331,7 @@ export const NL = {
     pzStreakUp: "🔥 {n} dagen op rij!",
     pzStreakBest: "🔥 {n} dagen op rij: je beste ooit!",
     pzStreakStart: "🔥 Je reeks is begonnen: kom morgen terug!",
-    pzNoStreak: "Met de oplossing bekeken telt vandaag niet voor je reeks.",
+    pzNoStreak: "Met de oplossing bekeken telt vandaag niet: je reeks begint morgen opnieuw.",
     pzWrong: "Deze niet. Kijk nog eens!",
     pzWrongHint: "Deze niet. Een tip nodig?",
     pzHintFork: "Zoek een vork: één stuk dat er twee tegelijk aanvalt.",
