@@ -146,6 +146,18 @@
   #pzLevels { grid-template-columns:repeat(4,1fr); }
   #pzLevels button { padding:9px 4px; font-size:14px; }
 
+  /* ---------- opening trainer ---------- */
+  #opBox { display:flex; flex-direction:column; gap:10px; }
+  #opColors, #opLevels { grid-template-columns:repeat(3,1fr); }
+  #opColors button, #opLevels button { padding:9px 4px; font-size:14px; }
+  .opCourse { background:#17252f; border:1px solid rgba(255,255,255,.1); border-radius:14px; padding:12px 14px; display:flex; flex-direction:column; gap:6px; }
+  .opCourse.off { opacity:.55; }
+  .opCourse p { margin:0; }
+  .opHead, .opFoot { display:flex; align-items:center; gap:8px; justify-content:space-between; }
+  .opHead b { flex:1; color:#fff; }
+  .opSide { font-size:22px; line-height:1; }
+  .opLine { font-family:ui-monospace, Consolas, monospace; font-size:15px; color:#fff; background:rgba(255,255,255,.05); border-radius:10px; padding:8px 10px; margin:6px 0; word-spacing:2px; }
+
   /* ---------- board + panel ---------- */
   #game { position:fixed; inset:0; display:grid; grid-template-rows:minmax(0, 56fr) minmax(0, 44fr); }
   #stage { position:relative; min-height:0; overflow:hidden; }
@@ -306,6 +318,7 @@
     <button id="goChallenges" class="card big"><span data-i18n="mChallenges">🏆 Challenges</span><small id="mChallenges"></small></button>
     <button id="goFree" class="card big"><span data-i18n="mFree">♟️ Play the computer</span><small id="mFree"></small></button>
     <button id="goPuzzle" class="card big"><span data-i18n="mPuzzle">🧩 Daily puzzle</span><small id="mPuzzle"></small></button>
+    <button id="goOpenings" class="card big"><span data-i18n="mOpenings">📖 Opening trainer</span><small id="mOpenings"></small></button>
     <button id="goFriend" class="card big"><span data-i18n="mFriend">👥 Play a friend</span><small id="mFriend"></small></button>
     <button id="goPractice" class="card big"><span data-i18n="mPractice">🎯 Practise my blunders</span><small id="mPractice"></small></button>
     <button id="install" class="ghost hidden" data-i18n="install">📲 Install as an app</button>
@@ -374,6 +387,13 @@
   <div class="col">
     <div class="head"><button class="ghost sq" data-back="menu" data-i18n-aria="aBack" aria-label="Back">←</button><h2 data-i18n="hPuzzle">Puzzles</h2></div>
     <div id="pzBox"></div>
+  </div>
+</div>
+
+<div id="openings" class="screen hidden">
+  <div class="col">
+    <div class="head"><button class="ghost sq" data-back="menu" data-i18n-aria="aBack" aria-label="Back">←</button><h2 data-i18n="hOpenings">Opening trainer</h2></div>
+    <div id="opBox"></div>
   </div>
 </div>
 
