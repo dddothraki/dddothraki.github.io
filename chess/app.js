@@ -2,18 +2,19 @@
 import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN } from './rules.js';
 // lessons.js, i18n.js and lang-*.js carry ?v=: steps are matched by number, so they must always be the same version.
 // Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
-import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=11';
-import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=11';
-import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, lineLen, LEARN, QUICK_MATE } from './coach.js?v=14';   // keep ?v= the same as V
-import { addGame, suggest, signed, START } from './rating.js?v=14';
-import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=14';
-import * as games from './games.js?v=14';
-import * as practice from './practice.js?v=14';
-import * as online from './online.js?v=14';
-import * as puzzle from './puzzle.js?v=14';
-import * as optrain from './optrain.js?v=14';
+import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=12';
+import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=12';
+import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, lineLen, LEARN, QUICK_MATE } from './coach.js?v=15';   // keep ?v= the same as V
+import { addGame, suggest, signed, START } from './rating.js?v=15';
+import { syncLevel, syncPuzzles, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=15';
+import * as games from './games.js?v=15';
+import * as practice from './practice.js?v=15';
+import * as online from './online.js?v=15';
+import * as puzzle from './puzzle.js?v=15';
+import * as optrain from './optrain.js?v=15';
+import { noteFor } from './opnotes.js?v=15';
 
-const V = '14';
+const V = '15';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -1189,6 +1190,28 @@ async function engineResults(before, step) {
 }
 
 // game: { id (under "My games"), fen, moves (uci), side, cache, evals (kept engine results), old (from "My games"), keep(analysis), back() }
+// Did you play your opening (from the opening trainer)? Only the courses of your colour you have started.
+// Returns { k: 'left' | 'they' | 'all', ply, course, book } or null.
+function bookCheck(game, P) {
+  if (game.fen !== START_FEN || !P.length) return null;
+  const d = optrain.data();
+  const mine = optrain.courses(game.side).filter(c => !d.off.includes(c.id) && Object.keys(d.lines).some(k => k.startsWith(c.id + ':')));
+  if (!mine.length) return null;
+  // the lines as far as you learn them (your level), not the whole line
+  let live = [];
+  for (const c of mine) for (const l of optrain.linesOf(c, d.level)) live.push({ c, mv: l.moves.map(strip) });
+  let last = -1;
+  for (let i = 0; i < P.length; i++) {
+    const here = live.filter(x => x.mv.length > i);
+    if (!here.length) break;   // past the end of every line: all good
+    const s = strip(P[i].san), on = here.filter(x => x.mv[i] === s);
+    if (on.length) { live = on; last = i; continue; }
+    if (P[i].mine) return { k: 'left', ply: i, course: here[0].c, book: here[0].mv[i] };
+    return i >= 2 ? { k: 'they', ply: i, course: here[0].c } : null;
+  }
+  return last >= 1 ? { k: 'all', ply: last, course: live[0].c } : null;
+}
+
 async function openAnalysis(game) {
   const start = new Position(game.fen);
   const userTurn = game.side === 'b' ? BLACK : WHITE;
@@ -1268,13 +1291,17 @@ async function openAnalysis(game) {
       const text = say(l.k === 'lNone' && game.kind === 'challenge' ? { k: 'lNoneCh' } : l);
       return `<li>${fmt(text)}${acts ? `<div class="acts">${acts}</div>` : ''}</li>`;
     }).join('');
+    const bk = bookCheck(game, P);
+    const book = bk ? `<div class="anH">📖 ${esc(t('anOpening'))}</div><ul class="pts"><li>${fmt(t(bk.k === 'left' ? 'anBookLeft' : bk.k === 'they' ? 'anBookThey' : 'anBookAll',
+      { n: Math.floor(bk.ply / 2) + 1, o: opName(bk.course), m: bk.book ? san(bk.book) : '' }))}` +
+      `<div class="acts"><button class="mini" data-ply="${bk.ply}">${esc(t('bSeeMove'))}</button></div></li></ul>` : '';
     const todo = game.id ? practice.ofGame(game.id) : [];
     const practise = () => startPractice(todo, { from: 'analysis', back: () => openAnalysis({ ...game, cache: { data: A } }) });
     panel({
       title: t('anTitle'), sub,
       body: `<div class="acc">${esc(t('anAcc', { n: S.acc }))}</div><div class="chips">${chips}</div>` +
         `<div class="anH">${esc(t('anStrong'))}</div><ul class="pts">${S.strong.map(s => `<li>${fmt(say(s))}</li>`).join('')}</ul>` +
-        (learn ? `<div class="anH">${esc(t('anLearn'))}</div><ul class="pts">${learn}</ul>` : '') + moveList(),
+        (learn ? `<div class="anH">${esc(t('anLearn'))}</div><ul class="pts">${learn}</ul>` : '') + book + moveList(),
       ctl: [back, todo.length ? { label: esc(t('bpShort', { n: todo.length })), cls: 'ghost gold', id: 'anPractise', aria: t('bpFromGame', { n: todo.length }), fn: practise } : null, { label: t('bSteps'), cls: 'go', fn: () => goto(firstMine()) }],
     });
     wire();
@@ -2466,7 +2493,25 @@ let pzLevel = get('pzLevel', 'mine');
 const pzLevelName = k => t({ easy: 'pzEasy', medium: 'pzMedium', hard: 'pzHard', mine: 'pzMine' }[k]);
 const pzDayName = wd => new Date(Date.UTC(2026, 11, 20 + wd)).toLocaleDateString(lang(), { weekday: 'short', timeZone: 'UTC' });   // 20 Dec 2026 is a Sunday
 
+// the daily puzzle on every device: with a linked name, now and then (and after a daily puzzle) merge with the server
+let pzSyncAt = 0, pzSyncBusy = false, pzSyncAgain = false;
+async function pzSync(force = false) {
+  const name = linkedName();
+  if (!name || (!force && Date.now() - pzSyncAt < 60000) || isLive() === false) return;
+  if (pzSyncBusy) { if (force) pzSyncAgain = true; return; }   // a puzzle done while sending: send again after
+  pzSyncBusy = true; pzSyncAt = Date.now();
+  try {
+    const j = await syncPuzzles(name, puzzle.forSync());
+    if (j.ok && puzzle.fromSync(j.pz)) {
+      if (!$('puzzles').classList.contains('hidden')) renderPuzzles();
+      if (!$('menu').classList.contains('hidden')) renderMenu();
+    }
+  } finally { pzSyncBusy = false; }
+  if (pzSyncAgain) { pzSyncAgain = false; pzSync(true); }
+}
+
 function renderPuzzles() {
+  pzSync();
   const box = $('pzBox');
   if (!puzzle.count()) { box.innerHTML = `<p class="small">${esc(t('pzNone'))}</p>`; return; }
   const d = puzzle.data(), today = puzzle.dayKey(), di = puzzle.dailyIndex(today), dp = puzzle.get(di);
@@ -2488,7 +2533,9 @@ function renderPuzzles() {
     <div class="label">${esc(t('pzMore'))}</div>
     <div class="opts" id="pzLevels">${['mine', 'easy', 'medium', 'hard'].map(k => `<button data-v="${k}" class="${k === pzLevel ? 'on' : ''}" aria-pressed="${k === pzLevel}">${esc(pzLevelName(k))}</button>`).join('')}</div>
     <button id="pzNext" class="go big mid">${esc(t('pzNextGo'))}</button>
-    <p class="small">${esc(d.n ? t('pzStats', { r: d.r, a: d.ok, b: d.n }) : t('pzStatsNew', { r: d.r }))}</p>`;
+    <p class="small">${esc(d.n ? t('pzStats', { r: d.r, a: d.ok, b: d.n }) : t('pzStatsNew', { r: d.r }))}</p>
+    <p class="small">${linkedName() ? '🔗 ' + esc(t('pzSynced', { n: linkedName() })) : `${esc(t('pzSyncHint'))} <button class="linkish" id="pzLinkName">${esc(t('frLinkName'))}</button>`}</p>`;
+  if ($('pzLinkName')) $('pzLinkName').onclick = () => { link.open = true; link.msg = ''; show('free'); if ($('rtName')) $('rtName').focus(); };
   // the day of the click counts (not the day the screen was drawn: it may have stayed open overnight)
   $('pzDaily').onclick = () => { const day = puzzle.dayKey(); if (day !== today) return renderPuzzles(); openPuzzle(puzzle.dailyIndex(day), { daily: true, day }); };
   $('pzNext').onclick = () => openPuzzle(puzzle.next(pzLevel), { more: true });
@@ -2507,7 +2554,7 @@ function runPuzzle(p, { daily = false, more = false, seen = [], day = puzzle.day
   // The day is the day you started it (a puzzle started before midnight still counts for that day).
   const first = puzzle.firstTry(p.i, daily, day), startR = puzzle.data().r;
   let failed = false;
-  const fail = () => { if (first && !failed) { failed = true; puzzle.fail(p.i, { daily, day }); } };
+  const fail = () => { if (first && !failed) { failed = true; puzzle.fail(p.i, { daily, day }); pzSync(true); } };
   const start = new Position(p.fen);
   const side = start.turn === WHITE ? 'b' : 'w', userTurn = side === 'w' ? WHITE : BLACK;
   const mateN = /^mate(\d)$/.test(p.theme) ? +p.theme.slice(4) : 0;
@@ -2541,6 +2588,7 @@ function runPuzzle(p, { daily = false, more = false, seen = [], day = puzzle.day
     c.solved = true; c.busy = false; c.extra = []; board.setArrows([]);
     const clean = !c.wrong && !c.hint && !c.shown;
     const r = puzzle.done(p.i, { daily, clean, shown: c.shown, first: first && !failed, day });
+    pzSync(true);
     if (failed) { r.before = r.after = puzzle.data().r; }
     if (!c.shown) sound.good();
     let lines = [];
@@ -2743,6 +2791,20 @@ function renderOpenings() {
 }
 const COURSES_IDS = () => optrain.courses('both').map(c => c.id);
 
+// why a move of the opening: the note of the course, else a sentence from the kind of move
+function opWhy(l, i) {
+  const n = noteFor(l.course.id, l.moves, i, lang());
+  if (n) return n;
+  const m = l.moves[i], to = m.replace(/[+#=QRBN]*$/, '').slice(-2);
+  if (m.startsWith('O-O')) return t('opWhyCastle');
+  if (m.includes('x')) return t('opWhyTake');
+  if (/^[a-h]/.test(m)) return ['d4', 'e4', 'd5', 'e5', 'c4', 'c5'].includes(to) ? t('opWhyCentre') : t('opWhyPawn');
+  if (m[0] === 'N' || m[0] === 'B') return t('opWhyDevelop');
+  if (m[0] === 'R') return t('opWhyRook');
+  if (m[0] === 'Q') return t('opWhyQueen');
+  return '';
+}
+
 function startOpenings(L) {
   if (!L.length) return show('openings');
   show('game');
@@ -2762,7 +2824,8 @@ function runLine(S, mode = null) {
     canMove: () => !c.done && !c.busy && c.pos.turn === userTurn,
     baseMarks: () => [...stdMarks(c.pos, c.last), ...c.extra],
   };
-  c.onBlockedClick = () => { if (c.done && $('nextBtn')) msg(t('solvedBlocked'), 'good'); };
+  // name the button that is really there (Next, From memory, Finish ...)
+  c.onBlockedClick = () => { if (c.done && $('nextBtn')) msg(t('doneBlocked', { b: $('nextBtn').textContent.replace(/^[\s▶►]+/, '').trim() }), 'good'); };
   setCtrl(c);
   board.finish(); board.setArrows([]); board.sync(c.pos); board.setSide(side);
   refreshMarks();
@@ -2777,16 +2840,19 @@ function runLine(S, mode = null) {
   const draw = (extra = '') => panel({
     title, sub: t(mode === 'learn' ? 'opSubLearn' : 'opSubTest', { a: S.k + 1, b: S.L.length, l: opLevelName(optrain.data().level) }), dots: dots(),
     body: `<p class="task">${fmt(t(mode === 'learn' ? 'opTaskLearn' : 'opTaskTest', { c: t(side === 'w' ? 'whiteL' : 'blackL') }))}</p>` +
-      `<p class="opLine" id="opLine">${esc(opMoves(l.moves, c.idx)) || '&nbsp;'}</p>${extra}`,
+      `<p class="opLine" id="opLine">${esc(opMoves(l.moves, c.idx)) || '&nbsp;'}</p><p class="opWhy" id="opWhy">${c.why ? '💡 ' + esc(c.why) : ''}</p>${extra}`,
     ctl: ctl(),
   });
   const line = () => { if ($('opLine')) $('opLine').textContent = opMoves(l.moves, c.idx) || '\u00a0'; };
+  // the idea behind a move of yours: with the arrow when learning, after your move from memory
+  const why = i => { c.why = i >= 0 ? opWhy(l, i) : ''; if ($('opWhy')) $('opWhy').textContent = c.why ? '💡 ' + c.why : ''; };
   const arrow = () => {
     // learn: the move to play with a green arrow
     if (mode !== 'learn' || c.done || c.pos.turn !== userTurn) return;
     const m = c.pos.parse(l.moves[c.idx]);
     board.setArrows([{ from: mFrom(m), to: mTo(m), color: 'g' }]);
     msg(t('opPlay', { m: san(l.moves[c.idx]) }), 'hint');
+    why(c.idx);
   };
   const next = async () => {
     // the other side's moves come by themselves
@@ -2851,6 +2917,7 @@ function runLine(S, mode = null) {
       c.extra = []; board.setArrows([]); msg('');
       if (c.hinted) { c.mist++; c.hinted = false; }   // with a hint it is not from memory
       c.busy = true;
+      if (mode !== 'learn') why(c.idx);
       await doMove(c, m);
       if (ctrl !== c) return;
       c.idx++; line();
@@ -2883,6 +2950,21 @@ function openingsDone(S) {
   sound.good();
 }
 
+// ---------- light or dark ----------
+// auto: like the phone; the button in the menu goes auto → light → dark (index.html sets data-theme before the page draws)
+const THEMES = ['auto', 'light', 'dark'];
+const themeMq = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
+function applyTheme() {
+  const m = THEMES.includes(get('theme', 'auto')) ? get('theme', 'auto') : 'auto';
+  const light = m === 'light' || (m === 'auto' && !!(themeMq && themeMq.matches));
+  document.documentElement.setAttribute('data-theme', light ? 'light' : 'dark');
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--scene').trim() || '#0b1117';
+  const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
+  if (board && board.setTheme) board.setTheme(light, bg);
+  const b = $('themeBtn');
+  if (b) { b.textContent = { auto: '🌓', light: '☀️', dark: '🌙' }[m]; const l = t('aTheme', { m: t({ auto: 'themeAuto', light: 'themeLight', dark: 'themeDark' }[m]) }); b.setAttribute('aria-label', l); b.title = l; }
+}
+
 // ---------- start ----------
 // screen-reader names for the board, in the chosen language
 function boardLabels() {
@@ -2894,7 +2976,11 @@ function boardLabels() {
 async function init() {
   applyPage();
   for (const b of document.querySelectorAll('[data-lang]')) b.onclick = () => setLang(b.dataset.lang);
+  $('themeBtn').onclick = () => { const m = get('theme', 'auto'); put('theme', THEMES[(THEMES.indexOf(m) + 1) % THEMES.length]); applyTheme(); };
+  if (themeMq) { const f = () => applyTheme(); if (themeMq.addEventListener) themeMq.addEventListener('change', f); else if (themeMq.addListener) themeMq.addListener(f); }
+  applyTheme();
   onLang(() => {
+    applyTheme();
     boardLabels();
     if (!$('menu').classList.contains('hidden')) renderMenu();
     if (!$('lessons').classList.contains('hidden')) renderLessonList();
@@ -2949,6 +3035,7 @@ async function init() {
   window.addEventListener('appinstalled', () => $('install').classList.add('hidden'));
 
   await makeBoard();
+  applyTheme();
   boardLabels();
   $('loading').classList.add('hidden');
   show('menu');
@@ -2958,6 +3045,6 @@ async function init() {
   if (new URLSearchParams(location.search).has('room')) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]room=[^&]*/, '').replace(/^&/, '?') + location.hash);   // back to the room later goes via the saved room
   if (linkCode) frOpen(linkCode);
   else if (online.savedRoom()) frOpen(online.savedRoom().code, false, true);   // a game still going: back to it
-  if (isLocal) window.__chess = { get ctrl() { return ctrl; }, get board() { return board; }, fr, frOpen, online, puzzle, openPuzzle, optrain, startOpenings, openLesson, openChallenge, openFree, openReplay, startPractice, show, store, games, practice, LESSONS, CHALLENGES, clickSquare, ai, sound };
+  if (isLocal) window.__chess = { get ctrl() { return ctrl; }, get board() { return board; }, fr, frOpen, online, puzzle, openPuzzle, optrain, startOpenings, openLesson, openChallenge, openFree, openReplay, openAnalysis, startPractice, show, store, games, practice, LESSONS, CHALLENGES, clickSquare, ai, sound };
 }
 init();

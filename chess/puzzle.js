@@ -1,5 +1,5 @@
 // The daily puzzle and "More puzzles": which puzzle, your streak of days and your puzzle level (on this device).
-import { PUZZLES } from './puzzles.js?v=14';
+import { PUZZLES } from './puzzles.js?v=15';
 
 const KEY = 'dddchess.pz';
 const DAY0 = Date.UTC(2026, 11, 22);   // day 0 of the daily puzzle
@@ -12,10 +12,10 @@ export function data() {
   try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); return d && typeof d === 'object' ? { ...blank(), ...d } : blank(); } catch (e) { return blank(); }
 }
 function save(d) {
-  // keep it small: the last 400 puzzles seen and the last 60 days
+  // keep it small: the last 400 puzzles seen and the last 400 days (a streak counts from the days)
   d.seen = d.seen.slice(-400);
   const keys = Object.keys(d.days).sort();
-  for (const k of keys.slice(0, Math.max(0, keys.length - 60))) delete d.days[k];
+  for (const k of keys.slice(0, Math.max(0, keys.length - 400))) delete d.days[k];
   try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {}
 }
 
@@ -105,6 +105,34 @@ export function fail(i, { daily = false, day = dayKey() } = {}) {
   if (!d.seen.includes(idOf(i))) d.seen.push(idOf(i));
   if (daily) d.tried = day;
   save(d);
+}
+
+// ---- the same streak and level on every device (name + name code, see account.js syncPuzzles) ----
+export function forSync(d = data()) { return { days: d.days, seen: d.seen, r: d.r, n: d.n, ok: d.ok, best: d.best, tried: d.tried }; }
+// a real day, not after tomorrow (a phone with a wrong clock must not stop the streak everywhere)
+const okDay = k => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && keyOf(dayNum(k)) === k && k <= dayKey(Date.now() + 864e5);
+// merge what the server sent; true if something changed here
+export function fromSync(p, d = data()) {
+  if (!p || typeof p !== 'object') return false;
+  const before = JSON.stringify(d);
+  for (const [k, v] of Object.entries(p.days || {})) if (okDay(k) && [-1, 1, 2].includes(v)) d.days[k] = Math.max(d.days[k] || -9, v);
+  for (const k of Object.keys(d.days)) if (!okDay(k)) delete d.days[k];
+  if (okDay(p.tried) && p.tried > (d.tried || '')) d.tried = p.tried;   // a first try on the other device counts here too
+  for (const id of p.seen || []) if (typeof id === 'string' && !d.seen.includes(id)) d.seen.push(id);
+  if (Number.isInteger(p.n) && p.n > d.n && Number.isInteger(p.r)) { d.r = p.r; d.n = p.n; d.ok = Number.isInteger(p.ok) ? p.ok : d.ok; }
+  // the streak again from the days (the days of both devices together)
+  const solved = Object.keys(d.days).filter(k => d.days[k] > 0).sort();
+  if (solved.length) {
+    const last = solved[solved.length - 1];
+    let n = 0;
+    for (let j = dayNum(last); (d.days[keyOf(j)] || 0) > 0; j--) n++;
+    d.streak = d.last === last ? Math.max(d.streak, n) : n;   // a streak longer than the days kept stays
+    d.last = last;
+  }
+  d.best = Math.max(d.best, Number.isInteger(p.best) ? p.best : 0, d.streak);
+  if (JSON.stringify(d) === before) return false;
+  save(d);
+  return true;
 }
 
 // the next puzzle for "More puzzles": one you haven't seen, close to the level you chose (or your own level)

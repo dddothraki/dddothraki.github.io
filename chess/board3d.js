@@ -93,11 +93,13 @@ function boardTexture() {
   return t;
 }
 
-function tableTexture() {
+// the table under the board: dark green, or light grey-blue in light mode
+const TABLE = { dark: ['#2a3b35', '#16221f', '#0b1117'], light: ['#f4f6f2', '#dfe6e3', '#c9d2d8'] };
+function tableTexture(light = false) {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const x = c.getContext('2d', { willReadFrequently: true });
-  const g = x.createRadialGradient(128, 128, 10, 128, 128, 128);
-  g.addColorStop(0, '#2a3b35'); g.addColorStop(0.55, '#16221f'); g.addColorStop(1, '#0b1117');
+  const g = x.createRadialGradient(128, 128, 10, 128, 128, 128), k = TABLE[light ? 'light' : 'dark'];
+  g.addColorStop(0, k[0]); g.addColorStop(0.55, k[1]); g.addColorStop(1, k[2]);
   x.fillStyle = g; x.fillRect(0, 0, 256, 256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
@@ -135,7 +137,7 @@ export class Board3D {
     const rim = new THREE.DirectionalLight(0x9fc4ff, 0.5); rim.position.set(5, 6, -7); scene.add(rim);
 
     // table and board
-    const tableMat = new THREE.MeshStandardMaterial({ map: tableTexture(), roughness: 0.95 });
+    const tableMat = this.tableMat = new THREE.MeshStandardMaterial({ map: tableTexture(), roughness: 0.95 });
     const table = new THREE.Mesh(new THREE.CircleGeometry(22, 48), tableMat);
     table.rotation.x = -Math.PI / 2; table.position.y = -0.36; table.receiveShadow = true; scene.add(table);
     const wood = new THREE.MeshStandardMaterial({ color: 0x3c2617, roughness: 0.6 });
@@ -145,7 +147,7 @@ export class Board3D {
     // Phones can take the graphics chip away (app in the background) and give it back later. three.js then uploads
     // everything again, but the drawn squares may be gone by then (black board): draw them anew and show the board.
     renderer.domElement.addEventListener('webglcontextrestored', () => {
-      for (const [mat, make] of [[top, boardTexture], [tableMat, tableTexture]]) { const old = mat.map; mat.map = make(); old.dispose(); }
+      for (const [mat, make] of [[top, boardTexture], [tableMat, () => tableTexture(this._light)]]) { const old = mat.map; mat.map = make(); old.dispose(); }
       requestAnimationFrame(() => this.render());
     });
 
@@ -312,6 +314,15 @@ export class Board3D {
   }
   get side() { const t = ((this.view.theta % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return t > Math.PI / 2 && t < Math.PI * 1.5 ? 'b' : 'w'; }
   flip() { this._turnTo(this.side === 'w' ? 'b' : 'w'); }
+  // light or dark around the board (background and table)
+  setTheme(light, bg) {
+    if (this._light === light) return;
+    this._light = light;
+    if (this.tableMat.map) this.tableMat.map.dispose();
+    this.tableMat.map = tableTexture(light); this.tableMat.needsUpdate = true;
+    this.scene.background.set(bg || (light ? '#dde3e8' : '#0b1117'));
+    this.render();
+  }
   topView(on) { this.view.phi = on ? 1.5 : 0.98; this.view.zoom = 1; this.render(); }
   get isTop() { return this.view.phi > 1.35; }
   resetView() { this.view.phi = 0.98; this.view.zoom = 1; this._turnTo(this.home || this.side); }

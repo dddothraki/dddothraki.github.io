@@ -1,9 +1,9 @@
 // Dddothraki 3D-Chess: languages (English, Dutch, German).
 // English texts live in app.js / lessons.js; lang-nl.js and lang-de.js hold the translations.
 // Choice: ?lang=nl in the link, else what you picked before (localStorage 'dddchess.lang'), else the device language.
-import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=11';   // same URL as in app.js
-import { NL } from './lang-nl.js?v=11';
-import { DE } from './lang-de.js?v=11';
+import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=12';   // same URL as in app.js
+import { NL } from './lang-nl.js?v=12';
+import { DE } from './lang-de.js?v=12';
 
 export const LANGS = ['en', 'nl', 'de'];
 const PACKS = { nl: NL, de: DE };
@@ -44,6 +44,11 @@ const EN = {
   exBlocked: 'This is an example. Press **Next move** to see what happens.',
   bContinue: 'Continue ▶', bNextMove: 'Next move ▶', bShowMe: 'Show me ▶', bLessons: '← Lessons', bStart: 'Start ▶',
   solvedBlocked: 'Solved! Press **Next** to continue.',
+  doneBlocked: "Done! Press **{b}** to go on.",
+  aTheme: "Colours: {m} (tap to change)",
+  themeAuto: "like your device",
+  themeLight: "light",
+  themeDark: "dark",
   mateIn: '🎯 Mate in {n}',
   youPlay: 'You play {c}. ', tapHow: 'Tap a piece, then tap where it should go.',
   bAgain: '↺ Again', bNext: 'Next ▶', bHint: '💡 Hint', bSolution: 'Solution', bSkip: 'Skip ▶',
@@ -292,6 +297,17 @@ const EN = {
   opTaskLearn: "You play **{c}**. Play the move of the arrow; the other side answers by itself.",
   opTaskTest: "You play **{c}**. Play the moves of this line from memory.",
   opPlay: "Play **{m}**.",
+  anOpening: "Your opening",
+  anBookLeft: "Move {n}: here you left your opening ({o}). The trainer plays **{m}** here.",
+  anBookThey: "Move {n}: your opponent left your opening ({o}). From there it was up to you.",
+  anBookAll: "You played your opening ({o}) right, up to move {n}. 👍",
+  opWhyCastle: "Castle: your king is safe and a rook joins the game.",
+  opWhyTake: "Take back: keep the material even.",
+  opWhyCentre: "A pawn in the centre: space for your pieces.",
+  opWhyPawn: "A small pawn move that makes room or stops an enemy piece.",
+  opWhyDevelop: "Bring a piece out: knights and bishops first.",
+  opWhyRook: "The rook goes to a line in the centre.",
+  opWhyQueen: "The queen joins in, not too far forward.",
   opLearnDone: "You know the moves of this line. Now play it once without arrows.",
   opNowMemory: "Well done! Now from memory.",
   opRight: "All moves right!",
@@ -306,6 +322,8 @@ const EN = {
   opMoreWaiting: "{n} more lines are waiting.",
   opToList: "To the openings",
   // puzzles
+  pzSynced: "Your streak and level are kept with your name {n}, on every device.",
+  pzSyncHint: "Want the same streak on your phone and PC?",
   pzStuck: "The computer did not answer. Tap Solution to see the rest.",
   pzMenuSeen: "You looked at today's solution · a new one tomorrow",
   mPuzzle: "🧩 Daily puzzle",

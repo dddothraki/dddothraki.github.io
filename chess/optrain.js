@@ -1,6 +1,6 @@
 // The opening trainer: which lines there are (per level and colour), and when each line comes back
 // (like a flash card: right without a mistake = later, a mistake = soon again). Saved on this device.
-import { COURSES, OP_LEVELS } from './openings.js?v=14';
+import { COURSES, OP_LEVELS } from './openings.js?v=15';
 
 const KEY = 'dddchess.op';
 export const DAYS = [1, 3, 7, 16, 35];   // after 1, 2, 3 ... times right in a row

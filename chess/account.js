@@ -97,3 +97,21 @@ export async function syncLevel(name, games, code = null) {
     return { ok: false, error: 'offline' };
   } finally { clearTimeout(timer); }
 }
+
+// The daily puzzle on every device: send what this device knows, get everything back merged (only for a linked name).
+export async function syncPuzzles(name, pz) {
+  name = String(name || '').trim();
+  if (!name) return { ok: false, error: 'name' };
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 8000) : 0;
+  try {
+    const r = await fetch(API + '/chess/pz', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl ? ctl.signal : undefined,
+      body: JSON.stringify({ name, key: keyFor(name), pz }),
+    });
+    const j = await r.json().catch(() => ({}));
+    return j && j.ok && j.pz ? j : { ok: false, error: (j && j.error) || 'server' };
+  } catch (e) {
+    return { ok: false, error: 'offline' };
+  } finally { clearTimeout(timer); }
+}
