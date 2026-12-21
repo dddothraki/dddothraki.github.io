@@ -5,6 +5,7 @@
 let API = 'https://polder-dash-scores.dddgames.workers.dev';
 // testing with a local server: localStorage 'ddd.devapi' (only on localhost)
 try { if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && localStorage.getItem('ddd.devapi')) API = localStorage.getItem('ddd.devapi'); } catch (e) { /* */ }
+export const apiBase = () => API;
 
 const shared = {
   get(k, d) { try { const v = localStorage.getItem('polderdash.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },

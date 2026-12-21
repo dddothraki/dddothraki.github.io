@@ -2,15 +2,17 @@
 import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN } from './rules.js';
 // lessons.js, i18n.js and lang-*.js carry ?v=: steps are matched by number, so they must always be the same version.
 // Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
-import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=9';
-import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=9';
-import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, lineLen, LEARN, QUICK_MATE } from './coach.js?v=13';   // keep ?v= the same as V
-import { addGame, suggest, signed, START } from './rating.js?v=13';
-import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=13';
-import * as games from './games.js?v=13';
-import * as practice from './practice.js?v=13';
+import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=10';
+import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=10';
+import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, lineLen, LEARN, QUICK_MATE } from './coach.js?v=14';   // keep ?v= the same as V
+import { addGame, suggest, signed, START } from './rating.js?v=14';
+import { syncLevel, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=14';
+import * as games from './games.js?v=14';
+import * as practice from './practice.js?v=14';
+import * as online from './online.js?v=14';
+import * as puzzle from './puzzle.js?v=14';
 
-const V = '13';
+const V = '14';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -208,7 +210,7 @@ async function makeBoard() {
 }
 
 // ---------- screens ----------
-const SCREENS = ['menu', 'lessons', 'challenges', 'free', 'games', 'practice', 'game'];
+const SCREENS = ['menu', 'lessons', 'challenges', 'free', 'games', 'practice', 'friend', 'puzzles', 'game'];
 function show(id) {
   for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
   if (id !== 'game') setCtrl(null);
@@ -217,6 +219,8 @@ function show(id) {
   if (id === 'challenges') renderChallengeList();
   if (id === 'free') { if (!link.open) link.msg = ''; drawFree(); renderFree(); checkServer({ quiet: true }); }
   if (id === 'games') renderGames();
+  if (id === 'friend') { renderFriend(); if (!fr.room) frLoadTop(); }
+  if (id === 'puzzles') renderPuzzles();
   search = null;   // stops looking for blunders in your games
   if (id === 'practice') { prNote = null; collectGames(); renderPractice(); }
   if (id === 'game' && board) { board.resize(); }
@@ -237,6 +241,10 @@ function renderMenu() {
   $('mChallenges').textContent = t('menuChallenges', { n: CHALLENGES.length, s: totalStars(), m: CHALLENGES.length * 3 });
   const f = store.d.free;
   $('mFree').textContent = store.d.elo.n ? t('menuFreeLevel', { r: store.d.elo.r, w: f.w, l: f.l, d: f.d }) : f.w + f.l + f.d ? t('menuFreeStats', f) : t('menuFreeSub');
+  const sr = online.savedRoom();
+  $('mFriend').textContent = sr ? t('frMenuBack', { c: sr.code }) : t('frMenuSub');
+  const pd = puzzle.data(), ps = puzzle.streak(pd);
+  $('mPuzzle').textContent = !puzzle.count() ? '' : puzzle.solvedToday(pd) ? t('pzMenuDone', { n: ps }) : ps ? t('pzMenuKeep', { n: ps }) : t('pzMenuNew');
   const pc = practice.counts();
   $('mPractice').textContent = pc.due ? t('bpMenuDue', { n: pc.due }) : pc.later ? nextBack(pc.next) : t('bpMenuNew');
   const ni = nextLessonIndex();
@@ -1347,7 +1355,7 @@ async function openAnalysis(game) {
 // MY GAMES: look back at your last games against the computer (games.js), a star keeps a game for good
 // =====================================================================================
 const resOf = g => t(g.s === 1 ? 'rsW' : g.s === 0 ? 'rsL' : g.s === null ? 'gmOpen' : 'rsD');
-const gameName = g => resOf(g) + (Object.keys(LEVELS).includes(g.l) ? ' · ' + LEVELS[g.l].label : '');
+const gameName = g => resOf(g) + (g.l === 'friend' ? ' · ' + t('frVs', { n: g.o || t('frFriend') }) : Object.keys(LEVELS).includes(g.l) ? ' · ' + LEVELS[g.l].label : '');
 function gameDate(ms) {
   const d = new Date(ms), o = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
   if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
@@ -1964,6 +1972,707 @@ function setupFree() {
   draw();
 }
 
+// =====================================================================================
+// PLAY A FRIEND: a room with a code on the score server (online.js). The room checks every move, keeps the clock
+// and decides the result; games between two linked names count for the friends leaderboard.
+// =====================================================================================
+const fr = { room: null, info: null, game: null, err: '', busy: false, top: null, topTab: 'wins', copied: false, tick: 0, gen: 0 };
+const frSetup = { clock: Math.min(online.CLOCKS.length - 1, Math.max(0, get('frClock', 0) | 0)), color: ['w', 'b', 'r'].includes(get('frColor', 'r')) ? get('frColor', 'r') : 'r' };
+// the same letters as the server allows (a name with other letters would become "Player 1")
+const cleanGuest = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 _.-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 12);
+const frName = () => linkedName() || cleanGuest(get('guestName', ''));
+const clockLabel = i => { const [m, s] = online.CLOCKS[i] || [0, 0]; return !m ? t('frNoClock') : s ? `${m}+${s}` : t('frMin', { n: m }); };
+const fmtClock = ms => {
+  const s = Math.max(0, ms) / 1000;
+  if (s < 10) return s.toFixed(1);
+  const m = Math.floor(s / 60), r = Math.floor(s % 60);
+  return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
+};
+const frMe = () => (fr.info ? fr.info.you : 0);
+const frOther = () => (fr.info ? fr.info.players[1 - fr.info.you] : null);
+const frOppName = () => { const o = frOther(); return (o && o.name) || t('frFriend'); };
+
+// connect to a room (a new one, a code you typed, a link, or the room you were in).
+// quiet: the app just opened and you were in a room: only a game that is still going takes you back to the board.
+async function frOpen(code, isNew = false, quiet = false) {
+  if (fr.room && fr.room.code === code && !fr.room.left) { show('friend'); return; }
+  frLeave(false);
+  const gen = ++fr.gen;   // a newer frOpen or frLeave wins
+  fr.err = ''; fr.busy = !quiet; fr.info = null; fr.game = null; fr.copied = false;
+  if (!quiet) show('friend');
+  const has = isNew ? true : await online.serverHasRooms(code);
+  if (gen !== fr.gen) return;
+  fr.busy = false;
+  if (has === false) { fr.err = t('frOld'); if (quiet) online.saveRoom(null); renderFriend(); return; }
+  const r = fr.room = new online.Room(code, { name: frName() });
+  online.saveRoom(code);
+  let setupSent = false;
+  r.on('room', m => {
+    if (fr.room !== r) return;
+    fr.info = m; fr.infoAt = performance.now();
+    if (quiet) {
+      quiet = false;
+      // no game going on: don't sit in the room (your friend would see you there); the menu offers to go back
+      if (m.status !== 'play') { r.leave(); if (fr.room === r) { fr.room = null; fr.info = null; } if (!$('menu').classList.contains('hidden')) renderMenu(); return; }
+    }
+    // the maker of a new room sends the clock and colour picked before
+    if (isNew && !setupSent && m.you === m.owner && !m.round) { setupSent = true; r.send({ t: 'setup', clock: frSetup.clock, color: frSetup.color }); }
+    renderFriend();
+    if (fr.game) fr.game.onRoom();
+  });
+  r.on('game', m => { if (fr.room === r) frGame(m); });
+  r.on('move', m => { if (fr.room === r && fr.game) fr.game.onMove(m); });
+  r.on('offer', m => { if (fr.room === r && fr.game) fr.game.onOffer(m); });
+  r.on('end', m => { if (fr.room === r && fr.game) fr.game.onEnd(m); });
+  r.on('full', () => { if (fr.room !== r) return; r.leave(); fr.room = null; fr.info = null; fr.err = t('frFull'); show('friend'); });
+  r.on('replaced', () => { if (fr.room !== r) return; r.leave(); fr.room = null; fr.info = null; fr.game = null; fr.err = t('frReplaced'); show('friend'); });
+  r.on('state', () => { if (fr.room !== r) return; renderFriend(); if (fr.game) fr.game.onConn(); });
+  r.connect();
+  renderFriend();
+}
+// leave the room (forget: don't offer to go back to it)
+function frLeave(forget = true) {
+  fr.gen++;
+  if (fr.room) fr.room.leave();
+  fr.room = null; fr.info = null; fr.game = null;
+  if (forget) online.saveRoom(null);
+}
+async function frNew() {
+  if (fr.busy) return;
+  fr.busy = true; fr.err = ''; renderFriend();
+  const r = await online.newCode();
+  fr.busy = false;
+  if (!r.code) { fr.err = t(r.error === 'old' ? 'frOld' : 'frOffline'); renderFriend(); return; }
+  frOpen(r.code, true);
+}
+
+// ---------- the friend screen: start or join a room, or the room itself ----------
+function renderFriend() {
+  if ($('friend').classList.contains('hidden')) return;
+  const box = $('frBox');
+  const keep = { code: $('frCode') && $('frCode').value, name: $('frGuest') && $('frGuest').value };
+  const fid = document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : '';
+  box.innerHTML = fr.room ? frRoomHtml() : frStartHtml();
+  if (fr.room) frWireRoom(); else frWireStart(keep);
+  if (fid && $(fid)) $(fid).focus();
+}
+const optsHtml = (id, items, on, dis = false) => `<div class="opts" id="${id}">${items.map(([v, label]) => `<button data-v="${v}" class="${String(v) === String(on) ? 'on' : ''}"${dis ? ' disabled' : ''} aria-pressed="${String(v) === String(on)}">${esc(label)}</button>`).join('')}</div>`;
+const clockItems = () => online.CLOCKS.map((c, i) => [i, clockLabel(i)]);
+const colorItems = () => [['w', t('cWhite')], ['b', t('cBlack')], ['r', t('cRandom')]];
+
+function frStartHtml() {
+  const me = linkedName(), saved = online.savedRoom();
+  const name = me
+    ? `<p class="small" style="margin:0">${fmt(t('frYouAre', { n: me }))}</p>`
+    : `<input id="frGuest" class="frIn" maxlength="12" autocomplete="off" spellcheck="false" placeholder="${esc(t('frGuestPh'))}" aria-label="${esc(t('frGuestPh'))}">
+       <p class="small hidden" id="frGuestBad" style="margin:0;color:var(--gold)">${esc(t('frGuestBad'))}</p>
+       <p class="small" style="margin:0">${esc(t('frGuestNote'))} <button class="linkish" id="frLinkName">${esc(t('frLinkName'))}</button></p>`;
+  return `${saved ? `<button class="go big" id="frBack">${esc(t('frBackTo', { c: saved.code }))}<small>${esc(t('frBackSub'))}</small></button>` : ''}
+    <div class="label">${esc(t('frName'))}</div>${name}
+    <div class="label">${esc(t('frClock'))}</div>${optsHtml('frClocks', clockItems(), frSetup.clock)}
+    <div class="label">${esc(t('lYouPlay'))}</div>${optsHtml('frColors', colorItems(), frSetup.color)}
+    <button class="go big" id="frNew" style="text-align:center"${fr.busy ? ' disabled' : ''}>${esc(t('frNew'))}</button>
+    <div class="label">${esc(t('frHaveCode'))}</div>
+    <div class="frJoin"><input id="frCode" class="frIn" maxlength="40" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="${esc(t('frCodePh'))}" aria-label="${esc(t('frCodePh'))}"><button class="go" id="frJoin"${fr.busy ? ' disabled' : ''}>${esc(t('frJoin'))}</button></div>
+    <p class="rtMsg bad" role="status" id="frErr">${esc(fr.err)}</p>
+    ${frTopHtml()}`;
+}
+function frWireStart(keep) {
+  const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
+  if ($('frGuest')) {
+    $('frGuest').value = keep.name != null ? keep.name : get('guestName', '') || (() => { try { const n = JSON.parse(localStorage.getItem('polderdash.name')); return typeof n === 'string' ? n : ''; } catch (e) { return ''; } })();
+    const note = () => { const v = $('frGuest').value.trim(), ok = !v || cleanGuest(v).length >= 3 && cleanGuest(v) === v.replace(/\s+/g, ' '); $('frGuestBad').classList.toggle('hidden', ok); };
+    $('frGuest').oninput = () => { put('guestName', cleanGuest($('frGuest').value)); note(); };
+    note();
+  }
+  if (keep.code) $('frCode').value = keep.code;
+  for (const b of $('frClocks').querySelectorAll('button')) b.onclick = () => { frSetup.clock = +b.dataset.v; put('frClock', frSetup.clock); renderFriend(); };
+  for (const b of $('frColors').querySelectorAll('button')) b.onclick = () => { frSetup.color = b.dataset.v; put('frColor', frSetup.color); renderFriend(); };
+  on('frNew', () => { if ($('frGuest')) put('guestName', cleanGuest($('frGuest').value)); frNew(); });
+  const join = () => {
+    if ($('frGuest')) put('guestName', cleanGuest($('frGuest').value));
+    const c = online.cleanCode($('frCode').value);
+    if (!c) { fr.err = t('frBadCode'); $('frErr').textContent = fr.err; $('frCode').focus(); return; }
+    frOpen(c);
+  };
+  on('frJoin', join);
+  $('frCode').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); join(); } });
+  on('frBack', () => frOpen(online.savedRoom().code));
+  on('frLinkName', () => { link.open = true; link.msg = ''; show('free'); if ($('rtName')) $('rtName').focus(); });
+  for (const b of document.querySelectorAll('#frTopTabs button')) b.onclick = () => { fr.topTab = b.dataset.v; renderFriend(); };
+  if (!fr.top || Date.now() - fr.top.at > 30000) frLoadTop();
+}
+// the friends leaderboard and your results per friend
+async function frLoadTop() {
+  const at = Date.now();
+  fr.top = { at, loading: true, ...(fr.top || {}) };
+  const j = await online.friendTop(linkedName());
+  fr.top = { at, ...(j && !j.error ? j : { error: j && j.error }) };
+  if (!fr.room) renderFriend();
+}
+function frTopHtml() {
+  let h = '';
+  const T = fr.top;
+  if (T && !T.error && Array.isArray(T.wins)) {
+    const rows = (fr.topTab === 'streak' ? T.streak : T.wins) || [];
+    const me = linkedName().toLowerCase();
+    const tr = (r, i) => `<tr class="${String(r.name).toLowerCase() === me ? 'me' : ''}"><td>${i}</td><td>${esc(r.name)}</td><td>${Number(r.wins)}</td><td>${Number(r.streak)}</td><td>${Number(r.best)}</td></tr>`;
+    const meRow = T.me && !rows.some(r => String(r.name).toLowerCase() === me) ? tr(T.me, T.me.rank) : '';
+    h += `<div class="frTop"><div class="rtHead">${esc(t('frTop'))}</div>
+      <div class="opts tabs" id="frTopTabs" role="group">${[['wins', t('frTopWins')], ['streak', t('frTopStreak')]].map(([v, l]) => `<button data-v="${v}" class="${fr.topTab === v ? 'on' : ''}" aria-pressed="${fr.topTab === v}">${esc(l)}</button>`).join('')}</div>
+      ${rows.length ? `<table><thead><tr><th>#</th><th>${esc(t('frColName'))}</th><th>${esc(t('frColWins'))}</th><th>${esc(t('frColStreak'))}</th><th>${esc(t('frColBest'))}</th></tr></thead><tbody>${rows.map((r, i) => tr(r, i + 1)).join('')}${meRow}</tbody></table>` : `<p class="small">${esc(t('frTopNone'))}</p>`}
+      <p class="small">${esc(t('frTopAbout'))}</p></div>`;
+  }
+  const F = online.friends();
+  if (F.length) {
+    h += `<div class="frTop"><div class="rtHead">${esc(t('frYourFriends'))}</div><table><thead><tr><th>${esc(t('frColName'))}</th><th>${esc(t('frColW'))}</th><th>${esc(t('frColD'))}</th><th>${esc(t('frColL'))}</th></tr></thead><tbody>${
+      F.slice(0, 20).map(x => `<tr><td>${esc(x.n)}</td><td>${x.w}</td><td>${x.d}</td><td>${x.l}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  return h;
+}
+
+function frRoomHtml() {
+  const R = fr.room, I = fr.info, conn = R.state;
+  const connLine = conn === 'open' ? '' : `<p class="small frConn" role="status">${esc(t(conn === 'lost' ? 'frLost' : 'frConnecting'))}</p>`;
+  if (!I) return `<div class="frCodeBox"><div class="rtHead">${esc(t('frRoomCode'))}</div><b class="frBig">${esc(R.code)}</b></div>${connLine}<button class="ghost" id="frLeave">${esc(t('frLeave'))}</button>`;
+  const me = I.players[I.you], other = I.players[1 - I.you], owner = I.you === I.owner;
+  const play = I.status === 'play';
+  const pl = (p, you) => {
+    if (!you && !p.name) return `<div class="frPl wait">${esc(t('frWaiting'))}</div>`;
+    const state = you ? t('frYou') : !p.here ? t('frAway') : p.ready ? t('frReady') : t('frHere');
+    return `<div class="frPl${p.here || you ? '' : ' away'}"><b>${esc(p.name || t('frFriend'))}</b>${p.v ? ' <span class="frV" title="' + esc(t('frVerified')) + '">✓</span>' : ''}<span class="small">${esc(state)}</span></div>`;
+  };
+  // colours: the maker's choice in the first game, then they swap every game
+  const myCol = I.setup.color === 'r' ? t('cRandom') : t((I.setup.color === 'w') === owner ? 'cWhite' : 'cBlack');
+  const setup = owner && !play
+    ? `<div class="label">${esc(t('frClock'))}</div>${optsHtml('frClocks', clockItems(), I.setup.clock)}${I.round ? '' : `<div class="label">${esc(t('lYouPlay'))}</div>${optsHtml('frColors', colorItems(), I.setup.color)}`}`
+    : `<p class="small">${esc(t('frSetupLine', { c: clockLabel(I.setup.clock) }))}${I.round ? '' : ' · ' + esc(t('frColorLine', { c: myCol }))}</p>`;
+  let btn, note = '';
+  if (play) btn = `<button class="go big" id="frToGame" style="text-align:center">${esc(t('frToGame'))}</button>`;
+  else if (!other.here) { btn = `<button class="go big" disabled style="text-align:center">${esc(t(other.name ? 'frWaitBack' : 'frWaitFriend', { n: other.name }))}</button>`; }
+  else if (me.ready) btn = `<button class="go big" disabled style="text-align:center">${esc(t('frWaitReady', { n: other.name || t('frFriend') }))}</button>`;
+  else {
+    btn = `<button class="go big" id="frReady" style="text-align:center">${esc(t(I.round ? 'frRematch' : 'frStart'))}</button>`;
+    if (other.ready) note = `<p class="frNote">${esc(t(I.round ? 'frWantsAgain' : 'frWantsStart', { n: other.name || t('frFriend') }))}</p>`;
+  }
+  const link = online.roomLink(R.code);
+  const counts = me.v && other.v ? t('frCounts') : other.name ? t(me.v ? 'frNoCountOther' : 'frNoCountYou', { n: other.name }) : '';
+  return `<div class="frCodeBox"><div class="rtHead">${esc(t('frRoomCode'))}</div><b class="frBig">${esc(R.code)}</b>
+      <div class="acts"><button class="go" id="frShare">${esc(t('frShare'))}</button><button class="ghost" id="frCopy">${esc(t(fr.copied ? 'frCopied' : 'frCopy'))}</button></div>
+      <p class="small" style="margin:6px 0 0">${esc(t('frShareHelp'))} <span class="frLink">${esc(link)}</span></p></div>
+    ${connLine}
+    <div class="frPls">${pl(me, true)}${pl(other, false)}</div>
+    ${counts ? `<p class="small" style="margin:0">${esc(counts)}</p>` : ''}
+    ${setup}${note}${btn}
+    ${I.round && !play ? `<p class="small" style="margin:0">${esc(t('frSwap'))}</p>` : ''}
+    ${fr.game && fr.game.over ? `<button class="ghost" id="frLastGame">${esc(t('frLastGame'))}</button>` : ''}
+    <button class="ghost" id="frLeave">${esc(t(play ? 'frLeavePlay' : 'frLeave'))}</button>`;
+}
+function frWireRoom() {
+  const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
+  on('frLeave', () => {
+    const I = fr.info;
+    if (I && I.status === 'play') {
+      endDialog({ title: t('frLeaveT'), text: t('frLeaveText'), stars: -1, buttons: [
+        { label: esc(t('frStay')), cls: 'go', fn: () => {} },
+        { label: esc(t('frResignLeave')), cls: 'ghost', fn: () => { if (fr.room) fr.room.send({ t: 'resign' }); setTimeout(() => { frLeave(); show('friend'); }, 400); } },
+      ] });
+      return;
+    }
+    frLeave(); renderFriend(); frLoadTop();
+  });
+  on('frReady', () => { guardCtl(); if (fr.room) fr.room.send({ t: 'ready' }); });
+  on('frToGame', () => fr.game && fr.game.resume());
+  on('frLastGame', () => fr.game && fr.game.resume());
+  const link = fr.room ? online.roomLink(fr.room.code) : '';
+  on('frCopy', async () => {
+    try { await navigator.clipboard.writeText(link); fr.copied = true; } catch (e) { fr.copied = false; }
+    renderFriend();
+  });
+  on('frShare', async () => {
+    const text = t('frShareText', { c: fr.room.code });
+    if (navigator.share) { try { await navigator.share({ title: 'Dddothraki 3D-Chess', text, url: link }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(text + ' ' + link); fr.copied = true; renderFriend(); } catch (e) { /* */ }
+  });
+  if ($('frClocks')) for (const b of $('frClocks').querySelectorAll('button')) b.onclick = () => { frSetup.clock = +b.dataset.v; put('frClock', frSetup.clock); fr.room.send({ t: 'setup', clock: frSetup.clock, color: fr.info.setup.color }); };
+  if ($('frColors')) for (const b of $('frColors').querySelectorAll('button')) b.onclick = () => { frSetup.color = b.dataset.v; put('frColor', frSetup.color); fr.room.send({ t: 'setup', clock: fr.info.setup.clock, color: frSetup.color }); };
+}
+
+// ---------- the game itself ----------
+// m: the room's 'game' message (a new game, back after a lost connection, or a takeback)
+function frGame(m) {
+  const old = fr.game;
+  if (old && old.round === m.round && old.moves.join(' ') === m.moves.join(' ')) { old.sync(m); return; }
+  const fresh = !old || old.round !== m.round;
+  const c = frMake(m, fresh ? null : old);
+  fr.game = c;
+  // a new game, or the game you were looking at: to the board
+  if ((m.status === 'play' && fresh) || (old && ctrl === old)) c.resume();
+  else renderFriend();
+}
+function frMake(m, prev) {
+  const you = frMe(), side = m.white === you ? 'w' : 'b', userTurn = side === 'w' ? WHITE : BLACK;
+  const c = {
+    round: m.round, side, pos: new Position(), last: 0, moves: [], sans: [], extra: [], token: 0,
+    over: m.status !== 'play', result: m.result, count: m.count, offer: m.offer, clock: null, clockAt: 0, pending: 0,
+    gid: prev ? prev.gid : gameId(), kept: prev ? prev.kept : false, opp: frOppName(),
+    canMove: () => !c.over && !c.animating && !c.pending && fr.room && fr.room.state === 'open' && c.pos.turn === userTurn,
+    baseMarks: () => [...stdMarks(c.pos, c.last), ...c.extra],
+  };
+  for (const u of m.moves) { const mv = c.pos.parse(u); if (!mv) break; c.sans.push(c.pos.san(mv)); c.pos.make(mv); c.moves.push(u); c.last = mv; }
+  const setClock = k => { c.clock = k; c.clockAt = performance.now(); };
+  setClock(m.clock);
+  const active = () => ctrl === c;
+  const mine = () => c.moves.filter((u, i) => (i % 2 === 0) === (side === 'w')).length;
+  c.onBlockedClick = () => {
+    if (c.over) return;
+    if (!fr.room || fr.room.state !== 'open') msg(t('frLost'), 'hint');
+    else if (c.pending) msg(t('frSending'), 'hint');
+    else if (c.pos.turn !== userTurn) msg(t('frTheirTurn', { n: c.opp }), 'hint');
+  };
+  const keep = () => {
+    if (c.moves.length < 2 && !c.over) return;
+    const s = !c.over || !c.result ? null : c.result.winner === null ? (c.result.why === 'abort' ? null : 0.5) : c.result.winner === side ? 1 : 0;
+    if (c.result && c.result.why === 'abort' && c.moves.length < 2) return;
+    games.record({ id: c.gid, t: Date.now(), l: 'friend', o: c.opp, c: side, m: c.moves.join(' '), s });
+    c.kept = true;
+  };
+  // ---- the panel ----
+  const moveList = () => {
+    if (!c.sans.length) return `<p class="small">${esc(t('noMoves'))}</p>`;
+    let h = '<div class="moves">';
+    for (let j = 0, num = 1; j < c.sans.length; j += 2, num++) h += `<span class="n">${num}.</span><span>${esc(san(c.sans[j]))}</span><span>${c.sans[j + 1] ? esc(san(c.sans[j + 1])) : ''}</span>`;
+    return h + '</div>';
+  };
+  const clockRow = (who, isMe) => {
+    const col = isMe ? side : side === 'w' ? 'b' : 'w';
+    const o = frOther(), away = !isMe && o && !o.here;
+    return `<div class="fcRow${isMe ? ' me' : ''}" id="${isMe ? 'fcRowMe' : 'fcRowOpp'}"><span class="fcName"><i class="fcDot ${col}"></i>${esc(who)}${away ? ` <span class="small">${esc(t('frAway'))}</span>` : ''}</span><span class="fcTime" id="${isMe ? 'fcMe' : 'fcOpp'}">${c.clock ? '' : ''}</span></div>`;
+  };
+  const draw = () => {
+    if (!active()) return;
+    const I = fr.info;
+    panel({
+      title: t('frVs', { n: c.opp }),
+      sub: `${clockLabel(I ? I.setup.clock : 0)} · ${t('frYouPlay', { c: t(side === 'w' ? 'whiteL' : 'blackL') })}`,
+      body: `${clockRow(c.opp, false)}${clockRow(t('frYou'), true)}<div class="statusRow"><span id="gStatus"></span><span id="gCount"></span></div><div id="frOffer"></div><div id="gMoves">${moveList()}</div>`,
+      ctl: ctlNow(),
+    });
+    status();
+  };
+  const ctlNow = () => c.over ? [
+    { label: '←', cls: 'ghost sq', aria: t('aBack'), fn: () => show('friend') },
+    { label: t('bAnalyze'), cls: 'go', fn: () => analyse() },
+    fr.room && fr.info && !fr.room.left ? { label: t('frRematch'), cls: 'ghost', fn: () => { fr.room.send({ t: 'ready' }); show('friend'); } } : null,
+  ] : [
+    { label: '←', cls: 'ghost sq', aria: t('frToRoom'), fn: () => show('friend') },
+    { label: '½', cls: 'ghost sq', id: 'frDraw', aria: t('frDrawA'), fn: () => offerDraw() },
+    { label: '↶', cls: 'ghost sq', id: 'frTb', aria: t('frTbA'), fn: () => askTakeback() },
+    { label: t(c.moves.length < 2 ? 'frAbort' : 'frResign'), cls: 'ghost', id: 'frResign', fn: () => resign() },
+  ];
+  const status = () => {
+    if (!active()) return;
+    const s = $('gStatus'); if (!s) return;
+    const conn = fr.room ? fr.room.state : 'closed';
+    let k;
+    if (c.over) k = t('sOver');
+    else if (conn !== 'open') k = t(conn === 'lost' ? 'frLost' : 'frConnecting');
+    else if (c.pending) k = t('frSending');
+    else if (c.pos.turn === userTurn) k = t(c.pos.inCheck() ? 'sCheck' : 'sYour');
+    else k = t('frTheirTurn', { n: c.opp });
+    s.textContent = k;
+    $('gCount').textContent = t('sMoves', { n: mine() });
+    $('gMoves').innerHTML = moveList();
+    const pb = $('pBody'); if (c.sans.length) pb.scrollTop = pb.scrollHeight;
+    if ($('frTb')) $('frTb').disabled = !mine() || !!c.offer;
+    if ($('frDraw')) $('frDraw').disabled = c.moves.length < 2 || (c.offer && c.offer.from === frMe());
+    if ($('frResign')) $('frResign').textContent = t(c.moves.length < 2 ? 'frAbort' : 'frResign');
+    offerBox();
+    clocks();
+  };
+  // an offer or request of the other, or yours (waiting), or: the other is gone long enough to claim the win
+  const offerBox = () => {
+    const box = $('frOffer'); if (!box) return;
+    const o = c.offer, me = frMe(), other = frOther();
+    let h = '';
+    if (!c.over && o && o.from !== me) {
+      h = `<div class="frOffer"><span>${esc(t(o.kind === 'draw' ? 'frOffersDraw' : 'frAsksTb', { n: c.opp }))}</span><span class="acts"><button class="go" id="frYes">${esc(t(o.kind === 'draw' ? 'frAccept' : 'frAllow'))}</button><button class="ghost" id="frNo">${esc(t('frDecline'))}</button></span></div>`;
+    } else if (!c.over && o) h = `<div class="frOffer mine"><span>${esc(t(o.kind === 'draw' ? 'frDrawSent' : 'frTbSent', { n: c.opp }))}</span></div>`;
+    else if (!c.over && other && !other.here && fr.room && fr.room.state === 'open') {
+      const gone = other.gone + (performance.now() - fr.infoAt);
+      h = gone >= online.CLAIM_MS
+        ? `<div class="frOffer"><span>${esc(t('frGoneClaim', { n: c.opp }))}</span><span class="acts"><button class="go" id="frClaim">${esc(t('frClaim'))}</button></span></div>`
+        : `<div class="frOffer mine"><span>${esc(t('frGone', { n: c.opp, s: Math.ceil((online.CLAIM_MS - gone) / 1000) }))}</span></div>`;
+    }
+    if (box.innerHTML !== h) {
+      box.innerHTML = h;
+      if ($('frYes')) $('frYes').onclick = () => { fr.room.send({ t: o.kind === 'draw' ? 'draw' : 'tb' }); };
+      if ($('frNo')) $('frNo').onclick = () => { fr.room.send({ t: 'no' }); };
+      if ($('frClaim')) $('frClaim').onclick = () => fr.room.send({ t: 'claim' });
+    }
+  };
+  // the clocks count down between the room's messages (the room's time decides)
+  const clocks = () => {
+    if (!active()) return;
+    const me = $('fcMe'), op = $('fcOpp'); if (!me || !op) return;
+    if (!c.clock) { me.textContent = ''; op.textContent = ''; return; }
+    // while your move is on its way, your own time is still the one that runs (the room hasn't seen the move yet)
+    const ms = c.clock.ms.slice(), turn = (c.pending ? c.pending - 1 : c.moves.length) % 2;
+    if (c.clock.run && !c.over) ms[turn] = Math.max(0, ms[turn] - (performance.now() - c.clockAt));
+    const mi = side === 'w' ? 0 : 1;
+    me.textContent = fmtClock(ms[mi]); op.textContent = fmtClock(ms[1 - mi]);
+    me.classList.toggle('low', ms[mi] < 20000); op.classList.toggle('low', ms[1 - mi] < 20000);
+    $('fcRowMe').classList.toggle('on', !c.over && turn === mi); $('fcRowOpp').classList.toggle('on', !c.over && turn !== mi);
+  };
+  c.tick = () => {
+    // a move that the room didn't confirm in 6 s: ask for the whole game again (the connection may be half dead)
+    if (c.pending && !c.over && performance.now() - c.pendingAt > 6000) { c.pendingAt = performance.now(); fr.room.check(true); }
+    if (active()) { clocks(); if (!c.offer && frOther() && !frOther().here) offerBox(); } };
+  // ---- moves ----
+  c.userMove = async mv => {
+    if (!c.canMove()) return;
+    const u = c.pos.uci(mv), n = c.moves.length;
+    c.sans.push(c.pos.san(mv)); c.moves.push(u);
+    c.pending = n + 1; c.pendingAt = performance.now();
+    c.extra = [];
+    if (!fr.room.send({ t: 'move', u, n })) { fr.room.resync(); }
+    c.animating = true;
+    await doMove(c, mv);
+    c.animating = false;
+    keep();
+    status();
+  };
+  const apply = async (u, animate) => {
+    const mv = c.pos.parse(u);
+    if (!mv) return false;
+    c.sans.push(c.pos.san(mv)); c.moves.push(u);
+    if (animate && active()) { c.animating = true; board.finish(); await doMove(c, mv); c.animating = false; }
+    else { c.pos.make(mv); c.last = mv; if (active()) { board.sync(c.pos); refreshMarks(); } }
+    return true;
+  };
+  c.onMove = async m => {
+    if (m.n === c.moves.length && c.moves[m.n - 1] === m.u) {   // the room took your move
+      if (c.pending === m.n) c.pending = 0;
+      setClock(m.clock); c.offer = m.offer; status();
+      return;
+    }
+    if (m.n === c.moves.length + 1 && c.pos.turn !== userTurn) {   // the other's move
+      setClock(m.clock); c.offer = m.offer;
+      if (!(await apply(m.u, true))) { fr.room.resync(); return; }
+      if (!active() && !$('friend').classList.contains('hidden')) renderFriend();
+      keep();
+      status();
+      return;
+    }
+    fr.room.resync();   // out of step: the room sends the whole game again
+  };
+  c.sync = m => { setClock(m.clock); c.offer = m.offer; c.pending = 0; if (m.status !== 'play' && !c.over) c.onEnd({ result: m.result, count: m.count, clock: m.clock, quiet: true }); status(); };
+  c.onOffer = m => {
+    c.offer = m.offer;
+    if (m.refused && active()) msg(t(m.refused === 'busy' ? 'frRefBusy' : m.refused === 'early' ? 'frRefEarly' : 'frRefMax'), 'hint');
+    else if (m.declined && active()) msg(t('frDeclined', { n: c.opp }), 'hint');
+    else if (m.offer && m.offer.from !== frMe()) sound.check();
+    status();
+  };
+  c.onConn = () => { status(); };
+  c.onRoom = () => { fr.infoAt = performance.now(); if (active()) status(); };
+  const offerDraw = () => { if (!c.over && fr.room.send({ t: 'draw' })) msg(t('frDrawSent', { n: c.opp }), 'hint'); };
+  const askTakeback = () => { if (!c.over && fr.room.send({ t: 'tb' })) msg(t('frTbSent', { n: c.opp }), 'hint'); };
+  const resign = () => {
+    const abort = c.moves.length < 2;
+    endDialog({
+      title: t(abort ? 'frAbortT' : 'frResignT'), text: t(abort ? 'frAbortText' : 'frResignText'), stars: -1,
+      buttons: [
+        { label: esc(t('frStay')), cls: 'go', fn: () => {} },
+        { label: esc(t(abort ? 'frAbort' : 'frResign')), cls: 'ghost', fn: () => fr.room && fr.room.send({ t: abort ? 'abort' : 'resign' }) },
+      ],
+    });
+  };
+  const analyse = () => openAnalysis({
+    fen: START_FEN, moves: c.moves.slice(), side, kind: 'friend', over: true, id: c.kept ? c.gid : null,
+    cache: c.analysis && c.analysis.key === c.moves.join(' ') ? c.analysis : null,
+    keep: a => { c.analysis = a; if (c.kept) games.keepAnalysis(c.gid, a.key, a.data.summary.acc, a.evals); },
+    back: () => c.resume(),
+  });
+  // ---- the end ----
+  c.onEnd = m => {
+    if (m.round !== undefined && m.round !== c.round) return;
+    const first = !c.over;
+    c.over = true; c.result = m.result; c.count = m.count; c.offer = null; c.pending = 0;
+    if (m.clock) setClock(m.clock);
+    // the room's moves differ from what this device has (a lost message): start again from the room's moves, then end that
+    if (m.moves && m.moves.join(' ') !== c.moves.join(' ')) {
+      c.over = false;
+      frGame({ round: c.round, white: side === 'w' ? frMe() : 1 - frMe(), moves: m.moves, clock: m.clock, offer: null, result: null, count: null, status: 'play' });
+      if (fr.game !== c) fr.game.onEnd({ ...m, moves: undefined });
+      return;
+    }
+    keep();
+    const R = c.result || {}, won = R.winner === side, lost = R.winner && !won;
+    if (R.why !== 'abort' && first) online.addFriendGame(`${fr.room ? fr.room.code : ''}.${c.round}`, c.opp, won ? 1 : lost ? 0 : 0.5);
+    if (active()) { setCtl(ctlNow()); status(); }
+    renderFriend();
+    if (!first || m.quiet || !active()) return;
+    if (won) sound.win(); else sound.bad();
+    const who = c.opp;
+    const why = {
+      mate: t('frWhyMate'), resign: t(won ? 'frWhyResignThey' : 'frWhyResignYou', { n: who }), time: t(R.winner === null ? 'frWhyTimeDraw' : won ? 'frWhyTimeThey' : 'frWhyTimeYou', { n: who }),
+      gone: t(won ? 'frWhyGoneThey' : 'frWhyGoneYou', { n: who }), agree: t('frWhyAgree'), abort: t('frWhyAbort'),
+      stalemate: t('whyStalemate'), repetition: t('whyRepetition'), fifty: t('whyFifty'), material: t('whyMaterial'),
+    }[R.why] || '';
+    const C = c.count;
+    let rate = '', dim = true;
+    if (C && C.counted && C.stats) {
+      const S = C.stats[frMe()];
+      if (S) { rate = t('frCounted', { w: S.wins, s: S.streak, b: S.best }); dim = false; }
+    } else if (C && C.why && R.why !== 'abort') rate = t({ names: 'frNcNames', same: 'frNcSame', sameip: 'frNcSameIp', short: 'frNcShort', limit: 'frNcLimit' }[C.why] || 'frNcError');
+    endDialog({
+      title: R.why === 'abort' ? t('frAbortedT') : won ? t('frWonT') : lost ? t('frLostT') : t('draw'), text: why, rate, rateDim: dim, stars: -1,
+      buttons: [
+        fr.room && !fr.room.left ? { label: t('frRematch'), cls: 'go', fn: () => { fr.room.send({ t: 'ready' }); show('friend'); } } : null,
+        c.moves.length >= 2 ? { label: t('bAnalyze'), cls: 'ghost', fn: () => analyse() } : null,
+        c.kept && games.find(c.gid) ? starButton(c.gid) : null,
+        { label: t('bLook'), cls: 'ghost', fn: () => closeOverlays() },
+        { label: t('frToRoom'), cls: 'ghost', fn: () => show('friend') },
+      ],
+    });
+  };
+  c.resume = () => {
+    show('game');
+    setCtrl(c);
+    c.token++; c.animating = false; c.extra = [];
+    board.finish(); board.sync(c.pos); board.setArrows([]); board.setSide(side);
+    refreshMarks();
+    draw();
+  };
+  // a game that ended while this device was away: still in your results against this friend
+  if (c.over && c.result && c.result.why !== 'abort' && fr.room) {
+    online.addFriendGame(`${fr.room.code}.${c.round}`, c.opp, c.result.winner === side ? 1 : c.result.winner ? 0 : 0.5);
+    keep();
+  }
+  return c;
+}
+// the clocks and "gone" notes tick while you look at the board
+setInterval(() => { if (fr.game && ctrl === fr.game && fr.game.tick) fr.game.tick(); }, 200);
+
+// =====================================================================================
+// PUZZLES: the daily puzzle (with a streak of days) and more puzzles at your level
+// =====================================================================================
+let pzLevel = get('pzLevel', 'mine');
+const pzLevelName = k => t({ easy: 'pzEasy', medium: 'pzMedium', hard: 'pzHard', mine: 'pzMine' }[k]);
+const pzDayName = wd => new Date(Date.UTC(2026, 11, 20 + wd)).toLocaleDateString(lang(), { weekday: 'short', timeZone: 'UTC' });   // 20 Dec 2026 is a Sunday
+
+function renderPuzzles() {
+  const box = $('pzBox');
+  if (!puzzle.count()) { box.innerHTML = `<p class="small">${esc(t('pzNone'))}</p>`; return; }
+  const d = puzzle.data(), today = puzzle.dayKey(), di = puzzle.dailyIndex(today), dp = puzzle.get(di);
+  const st = puzzle.streak(d, today), v = d.days[today] || 0;
+  const week = puzzle.week(d, today).map(x => `<div class="pzDay${x.key === today ? ' now' : ''}${x.v > 0 ? ' ok' : x.v < 0 ? ' seen' : ''}"><span>${esc(pzDayName(x.wd))}</span><b>${x.v > 0 ? '✓' : x.v < 0 ? '👁' : x.key === today ? '?' : '·'}</b></div>`).join('');
+  const status = v === 2 ? t('pzTodayClean') : v === 1 ? t('pzTodayDone') : v < 0 ? t('pzTodaySeen') : '';
+  box.innerHTML = `
+    <div class="pzToday">
+      <div class="label">${esc(t('pzToday'))}</div>
+      <p class="pzLv">${esc(t('pzLevelOf', { l: pzLevelName(puzzle.levelOf(dp.r)), r: dp.r }))}</p>
+      ${status ? `<p class="task">${esc(status)}</p>` : ''}
+      <button id="pzDaily" class="${v ? 'ghost' : 'go big mid'}">${esc(t(v ? 'pzDailyAgain' : 'pzDailyGo'))}</button>
+    </div>
+    <div class="pzStreak">
+      <div class="pzFire">🔥 <b>${st}</b> <span>${esc(t(st === 1 ? 'pzStreak1' : 'pzStreakN'))}</span></div>
+      <p class="small">${esc(t('pzBest', { n: d.best }))}${!v && st ? ' ' + esc(t('pzKeep')) : ''}</p>
+      <div class="pzWeek">${week}</div>
+    </div>
+    <div class="label">${esc(t('pzMore'))}</div>
+    <div class="opts" id="pzLevels">${['mine', 'easy', 'medium', 'hard'].map(k => `<button data-v="${k}" class="${k === pzLevel ? 'on' : ''}" aria-pressed="${k === pzLevel}">${esc(pzLevelName(k))}</button>`).join('')}</div>
+    <button id="pzNext" class="go big mid">${esc(t('pzNextGo'))}</button>
+    <p class="small">${esc(d.n ? t('pzStats', { r: d.r, a: d.ok, b: d.n }) : t('pzStatsNew', { r: d.r }))}</p>`;
+  $('pzDaily').onclick = () => openPuzzle(di, { daily: true });
+  $('pzNext').onclick = () => openPuzzle(puzzle.next(pzLevel), { more: true });
+  for (const b of $('pzLevels').querySelectorAll('button')) b.onclick = () => { pzLevel = b.dataset.v; put('pzLevel', pzLevel); renderPuzzles(); };
+}
+
+function openPuzzle(i, opts = {}) {
+  const p = puzzle.get(i);
+  if (!p) return show('puzzles');
+  show('game');
+  runPuzzle(p, opts);
+}
+
+function runPuzzle(p, { daily = false, more = false, seen = [] } = {}) {
+  const d0 = puzzle.data();
+  // only the first try of a puzzle changes your puzzle level; the daily one only counts for the streak once a day
+  const first = daily ? !d0.days[puzzle.dayKey()] : !d0.seen.includes(p.i);
+  const start = new Position(p.fen);
+  const side = start.turn === WHITE ? 'b' : 'w', userTurn = side === 'w' ? WHITE : BLACK;
+  const mateN = /^mate(\d)$/.test(p.theme) ? +p.theme.slice(4) : 0;
+  const c = {
+    pos: start.clone(), last: 0, extra: [], busy: true, solved: false, shown: false, idx: 0, off: false, wrong: 0, hint: 0, moves: [], mine: 0,
+    canMove: () => !c.solved && !c.busy && c.pos.turn === userTurn,
+    baseMarks: () => [...stdMarks(c.pos, c.last), ...c.extra],
+  };
+  c.onBlockedClick = () => { if (c.solved) msg(t('solvedBlocked'), 'good'); };
+  setCtrl(c);
+  board.finish(); board.setArrows([]); board.sync(c.pos); board.setSide(side);
+  refreshMarks();
+  const col = t(side === 'w' ? 'whiteL' : 'blackL');
+  const title = t(daily ? 'pzToday' : 'pzTitle');
+  const sub = t('pzLevelOf', { l: pzLevelName(puzzle.levelOf(p.r)), r: p.r });
+  const goal = mateN ? t('mateIn', { n: mateN }) : t('pzWin');
+  const back = { label: '←', cls: 'ghost sq', aria: t('aBack'), fn: () => show('puzzles') };
+  const ctl = () => c.solved
+    ? [back, { label: t('bAgain'), cls: 'ghost', fn: () => runPuzzle(p, { daily, more, seen }) },
+        more || !daily ? { label: t('pzNextGo'), cls: 'go', id: 'nextBtn', fn: () => openPuzzle(puzzle.next(pzLevel, [...seen, p.i]), { more: true, seen: [...seen, p.i] }) }
+          : { label: t('pzMoreGo'), cls: 'go', id: 'nextBtn', fn: () => show('puzzles') }]
+    : [back, { label: t('bHint'), cls: 'ghost', id: 'hintBtn', fn: () => hint(), disabled: c.busy && c.idx === 0 }, { label: t('bSolution'), cls: 'ghost', fn: () => solution() }];
+  const draw = (result = '') => panel({
+    title, sub,
+    body: `<p class="goal">${esc(goal)}</p><p class="task">${fmt(t('pzTask', { c: col }))}</p>${result}`,
+    ctl: ctl(),
+  });
+  draw();
+
+  const solved = () => {
+    c.solved = true; c.busy = false; c.extra = []; board.setArrows([]);
+    const clean = !c.wrong && !c.hint && !c.shown;
+    const r = puzzle.done(p.i, { daily, clean, shown: c.shown, first });
+    if (!c.shown) sound.good();
+    let lines = [];
+    if (c.shown) lines.push(t('pzShown'));
+    else lines.push(clean ? t('pzClean') : t('pzSolved'));
+    if (first) {
+      const dr = r.after - r.before;
+      lines.push(t('pzRating', { r: r.after, d: (dr >= 0 ? '+' : '') + dr }));
+    }
+    if (daily && r.counted) lines.push(r.streak > 1 ? t(r.newBest ? 'pzStreakBest' : 'pzStreakUp', { n: r.streak }) : t('pzStreakStart'));
+    if (daily && c.shown && first) lines.push(t('pzNoStreak'));
+    draw(`<p class="${c.shown ? 'small' : 'task'}">${lines.map(fmt).join('<br>')}</p>`);
+    msg(c.shown ? '' : '✅ ' + t('wellDone'), c.shown ? '' : 'good');
+    refreshMarks();
+    if (!$('menu').classList.contains('hidden')) renderMenu();
+  };
+  const reject = async (m, text) => {
+    c.busy = true;
+    sound.bad();
+    const before = c.pos.clone(), lastBefore = c.last;
+    await doMove(c, m);
+    if (ctrl !== c) return;
+    msg(text, 'bad');
+    await sleep(750);
+    if (ctrl !== c) return;
+    c.pos = before; c.last = lastBefore;
+    board.sync(c.pos); refreshMarks();
+    c.busy = false;
+    c.wrong++;
+    if (c.wrong >= 2 && !c.hint && $('hintBtn')) $('hintBtn').classList.add('pulse');
+  };
+  const play = async (m, wait = 0) => {
+    c.busy = true;
+    if (wait) await sleep(wait);
+    if (ctrl !== c) return false;
+    c.moves.push(c.pos.uci(m));
+    await doMove(c, m);
+    return ctrl === c;
+  };
+  // the other side's answer: from the solution, or (after another good mate) from the computer
+  const answer = async () => {
+    let m = 0;
+    if (!c.off && p.line[c.idx]) m = c.pos.parse(p.line[c.idx]);
+    else {
+      const r = await ai.ask('think', p.fen, c.moves, { maxDepth: 2 * Math.max(1, mateN - c.mine) + 1, timeMs: 1500 });
+      if (ctrl !== c) return false;
+      m = r.move ? c.pos.parse(r.move) : 0;
+    }
+    if (!m) return false;
+    if (!(await play(m, 380))) return false;
+    c.idx++;
+    c.busy = false;
+    return true;
+  };
+
+  c.userMove = async m => {
+    if (c.busy) return;
+    msg('');
+    const u = c.pos.uci(m), want = !c.off ? p.line[c.idx] : null;
+    const test = c.pos.clone(); test.make(m);
+    const st = test.status();
+    const right = want === u || (want && strip(c.pos.san(m)) === strip(c.pos.san(c.pos.parse(want))));
+    if (right || st.kind === 'mate') {
+      c.extra = []; board.setArrows([]);
+      if (!(await play(m))) return;
+      c.idx++; c.mine++;
+      if (st.kind === 'mate' || (!c.off && c.idx >= p.line.length)) return solved();
+      if (!(await answer())) return;
+      msg(t('keepGoing'), 'good');
+      return;
+    }
+    // another move that still mates in time is fine too
+    if (mateN && c.mine < mateN - 1 && st.kind !== 'stalemate') {
+      c.busy = true; msg(t('checking'));
+      const left = mateN - c.mine - 1;
+      const r = await ai.ask('think', p.fen, [...c.moves, u], { maxDepth: 2 * left + 1, timeMs: 20000, nodeLimit: 3000000 });
+      if (ctrl !== c) return;
+      c.busy = false; msg('');
+      if (r.mate !== null && r.mate < 0 && -r.mate <= left) {
+        c.off = true; c.extra = []; board.setArrows([]);
+        if (!(await play(m))) return;
+        c.idx++; c.mine++;
+        if (!(await answer())) return;
+        msg(t('keepGoing'), 'good');
+        return;
+      }
+    }
+    if (st.kind === 'stalemate') return reject(m, t('stalemate', { c: t(userTurn === WHITE ? 'black' : 'white') }));
+    reject(m, t(c.wrong >= 1 ? 'pzWrongHint' : 'pzWrong'));
+  };
+
+  const hint = async () => {
+    if (c.solved || c.busy) return;
+    $('hintBtn') && $('hintBtn').classList.remove('pulse');
+    let mv = 0;
+    if (!c.off) mv = c.pos.parse(p.line[c.idx]);
+    else {
+      c.busy = true; msg(t('thinking'));
+      const r = await ai.ask('think', p.fen, c.moves, { maxDepth: 2 * Math.max(1, mateN - c.mine) + 1, timeMs: 2500 });
+      c.busy = false;
+      if (ctrl !== c) return;
+      mv = r.move ? c.pos.parse(r.move) : 0;
+    }
+    if (!mv) return;
+    c.hint++;
+    c.extra = [{ sq: mFrom(mv), kind: 'hint' }];
+    if (c.hint === 1) msg('💡 ' + (c.mine === 0 && p.theme === 'fork' ? t('pzHintFork') : c.mine === 0 && p.theme === 'free' ? t('pzHintFree') : t('hintPiece')), 'hint');
+    else { board.setArrows([{ from: mFrom(mv), to: mTo(mv), color: 'b' }]); msg(t('hintArrow'), 'hint'); }
+    refreshMarks();
+  };
+
+  const solution = async () => {
+    if (c.busy || c.solved) return;
+    c.busy = true; c.shown = true;
+    c.pos = start.clone(); c.last = 0; c.extra = []; c.idx = 0; c.moves = []; c.off = false; c.mine = 0;
+    board.sync(c.pos); board.setArrows([]); refreshMarks();
+    msg(t('watch'), 'hint');
+    await sleep(500);
+    for (const s of p.line) {
+      if (ctrl !== c) return;
+      await doMove(c, c.pos.parse(s));
+      await sleep(550);
+    }
+    if (ctrl !== c) return;
+    solved();
+  };
+  c.keyNext = () => { if (c.solved && $('nextBtn')) $('nextBtn').click(); };
+
+  // first the other side's mistake, then it's your turn
+  (async () => {
+    await sleep(650);
+    if (ctrl !== c) return;
+    await play(c.pos.parse(p.line[0]));
+    if (ctrl !== c) return;
+    c.idx = 1; c.busy = false;
+    setCtl(ctl());
+    refreshMarks();
+  })();
+}
+
 // ---------- start ----------
 // screen-reader names for the board, in the chosen language
 function boardLabels() {
@@ -1983,12 +2692,16 @@ async function init() {
     if (!$('free').classList.contains('hidden')) renderFree();
     if (!$('games').classList.contains('hidden')) renderGames();
     if (!$('practice').classList.contains('hidden')) renderPractice();
+    if (!$('friend').classList.contains('hidden')) renderFriend();
+    if (!$('puzzles').classList.contains('hidden')) renderPuzzles();
   });
   $('goLessons').onclick = () => show('lessons');
   $('goChallenges').onclick = () => show('challenges');
   $('goFree').onclick = () => show('free');
   $('goGames').onclick = () => show('games');
   $('goPractice').onclick = () => show('practice');
+  $('goFriend').onclick = () => show('friend');
+  $('goPuzzle').onclick = () => show('puzzles');
   for (const b of document.querySelectorAll('[data-back]')) b.onclick = () => show(b.dataset.back);
   $('vFlip').onclick = () => board && board.flip();
   $('vTop').onclick = () => { if (!board) return; board.topView(!board.isTop); $('vTop').classList.toggle('on', board.isTop); };
@@ -2021,6 +2734,11 @@ async function init() {
   $('loading').classList.add('hidden');
   show('menu');
   const sync0 = new Position(); board.sync(sync0);
-  if (isLocal) window.__chess = { get ctrl() { return ctrl; }, get board() { return board; }, openLesson, openChallenge, openFree, openReplay, startPractice, show, store, games, practice, LESSONS, CHALLENGES, clickSquare, ai, sound };
+  // a link from a friend (?room=CODE): straight into that room
+  const linkCode = online.cleanCode(new URLSearchParams(location.search).get('room'));
+  if (new URLSearchParams(location.search).has('room')) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]room=[^&]*/, '').replace(/^&/, '?') + location.hash);   // back to the room later goes via the saved room
+  if (linkCode) frOpen(linkCode);
+  else if (online.savedRoom()) frOpen(online.savedRoom().code, false, true);   // a game still going: back to it
+  if (isLocal) window.__chess = { get ctrl() { return ctrl; }, get board() { return board; }, fr, frOpen, online, puzzle, openPuzzle, openLesson, openChallenge, openFree, openReplay, startPractice, show, store, games, practice, LESSONS, CHALLENGES, clickSquare, ai, sound };
 }
 init();

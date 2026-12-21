@@ -90,6 +90,62 @@
   .opts button.on { background:var(--gold); color:#111; border-color:var(--gold); }
   .label { font-size:12px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--muted); margin-top:6px; }
 
+  /* ---------- play a friend ---------- */
+  #frBox { display:flex; flex-direction:column; gap:10px; }
+  #frBox .label { margin-top:4px; }
+  #frClocks { grid-template-columns:repeat(3,1fr); }
+  .frIn { font:inherit; font-size:16px; padding:11px 12px; border-radius:12px; border:1px solid rgba(255,255,255,.22); background:var(--bg); color:#fff; width:100%; min-width:0; }
+  .frJoin { display:flex; gap:8px; }
+  .frJoin .frIn { flex:1; text-transform:uppercase; letter-spacing:2px; }
+  #frErr:empty { display:none; }
+  .frCodeBox { background:#17252f; border:1px solid rgba(242,193,78,.35); border-radius:14px; padding:12px 14px; text-align:center; }
+  .frBig { display:block; font-size:44px; letter-spacing:8px; font-family:ui-monospace, Consolas, monospace; color:#fff; margin:2px 0 8px; }
+  .frCodeBox .acts { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+  .frLink { word-break:break-all; color:#cfd6da; }
+  .frConn { margin:0; color:var(--gold); }
+  .frPls { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .frPl { background:#15222b; border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; min-width:0; }
+  .frPl b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .frPl.wait { color:var(--muted); font-weight:700; justify-content:center; }
+  .frPl.away { opacity:.6; }
+  .frV { color:var(--green); font-weight:900; }
+  .frNote { margin:0; color:var(--gold); font-weight:800; text-align:center; }
+  .frTop { background:#17252f; border:1px solid rgba(255,255,255,.1); border-radius:14px; padding:12px 14px; }
+  .frTop .tabs { grid-template-columns:1fr 1fr; margin:8px 0 4px; }
+  .frTop .tabs button { padding:8px 4px; font-size:14px; }
+  .frTop table { width:100%; border-collapse:collapse; font-size:13.5px; margin-top:6px; font-variant-numeric:tabular-nums; }
+  .frTop th, .frTop td { padding:4px; text-align:left; border-bottom:1px solid rgba(255,255,255,.06); }
+  .frTop th { color:var(--muted); font-weight:700; }
+  .frTop tr.me td { color:var(--gold); font-weight:800; }
+  .fcRow { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 10px; border-radius:10px; margin:4px 0; background:rgba(255,255,255,.04); border:1px solid transparent; }
+  .fcRow.on { border-color:var(--gold); background:rgba(242,193,78,.1); }
+  .fcName { font-weight:800; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .fcDot { display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:7px; vertical-align:-1px; border:1px solid #888; }
+  .fcDot.w { background:#f3e7cf; } .fcDot.b { background:#2a2522; }
+  .fcTime { font-family:ui-monospace, Consolas, monospace; font-size:20px; font-weight:900; color:#fff; font-variant-numeric:tabular-nums; }
+  .fcTime.low { color:#ff8a7a; }
+  .frOffer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:10px; background:rgba(74,163,255,.16); color:#cfe6ff; margin:6px 0; font-size:15px; }
+  .frOffer.mine { background:rgba(255,255,255,.06); color:#cfd6da; }
+  .frOffer .acts { display:flex; gap:6px; }
+  .frOffer button { padding:7px 12px; font-size:14px; }
+
+  /* ---------- puzzles ---------- */
+  #pzBox { display:flex; flex-direction:column; gap:10px; }
+  .pzToday, .pzStreak { background:#17252f; border:1px solid rgba(255,255,255,.1); border-radius:14px; padding:12px 14px; display:flex; flex-direction:column; gap:6px; }
+  .pzToday { border-color:rgba(242,193,78,.35); }
+  .pzToday p, .pzStreak p { margin:0; }
+  .pzLv { color:#cfd6da; }
+  .pzFire { font-size:22px; font-weight:900; color:#fff; }
+  .pzFire span { font-size:15px; color:#cfd6da; font-weight:700; }
+  .pzWeek { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin-top:4px; }
+  .pzDay { text-align:center; border-radius:9px; padding:5px 0; background:rgba(255,255,255,.04); font-size:12px; color:var(--muted); display:flex; flex-direction:column; }
+  .pzDay b { font-size:16px; color:#5d6a72; }
+  .pzDay.ok { background:rgba(80,200,120,.16); } .pzDay.ok b { color:var(--green); }
+  .pzDay.seen b { color:#cfd6da; font-size:13px; }
+  .pzDay.now { outline:1px solid var(--gold); }
+  #pzLevels { grid-template-columns:repeat(4,1fr); }
+  #pzLevels button { padding:9px 4px; font-size:14px; }
+
   /* ---------- board + panel ---------- */
   #game { position:fixed; inset:0; display:grid; grid-template-rows:minmax(0, 56fr) minmax(0, 44fr); }
   #stage { position:relative; min-height:0; overflow:hidden; }
@@ -249,9 +305,11 @@
     <button id="goLessons" class="card big"><span data-i18n="mLessons">📘 Lessons</span><small id="mLessons"></small></button>
     <button id="goChallenges" class="card big"><span data-i18n="mChallenges">🏆 Challenges</span><small id="mChallenges"></small></button>
     <button id="goFree" class="card big"><span data-i18n="mFree">♟️ Play the computer</span><small id="mFree"></small></button>
+    <button id="goPuzzle" class="card big"><span data-i18n="mPuzzle">🧩 Daily puzzle</span><small id="mPuzzle"></small></button>
+    <button id="goFriend" class="card big"><span data-i18n="mFriend">👥 Play a friend</span><small id="mFriend"></small></button>
     <button id="goPractice" class="card big"><span data-i18n="mPractice">🎯 Practise my blunders</span><small id="mPractice"></small></button>
     <button id="install" class="ghost hidden" data-i18n="install">📲 Install as an app</button>
-    <p class="foot"><span data-i18n="foot">Coming later: play against a friend with a code.</span><br><a href="../" data-i18n="more">More games by DDD Games</a></p>
+    <p class="foot"><span data-i18n="foot">New: play a friend with a code, with or without a clock.</span><br><a href="../" data-i18n="more">More games by DDD Games</a></p>
   </div>
 </div>
 
@@ -305,6 +363,20 @@
   </div>
 </div>
 
+<div id="friend" class="screen hidden">
+  <div class="col">
+    <div class="head"><button class="ghost sq" data-back="menu" data-i18n-aria="aBack" aria-label="Back">←</button><h2 data-i18n="hFriend">Play a friend</h2></div>
+    <div id="frBox"></div>
+  </div>
+</div>
+
+<div id="puzzles" class="screen hidden">
+  <div class="col">
+    <div class="head"><button class="ghost sq" data-back="menu" data-i18n-aria="aBack" aria-label="Back">←</button><h2 data-i18n="hPuzzle">Puzzles</h2></div>
+    <div id="pzBox"></div>
+  </div>
+</div>
+
 <div id="game" class="hidden">
   <div id="stage">
     <div id="view">
@@ -329,7 +401,7 @@
   <div class="sheet"><div id="endStars"></div><h2 id="endTitle"></h2><p id="endText"></p><p id="endRate" class="hidden"></p><div id="endBtns"></div></div>
 </div>
 
-<script type="module" src="app.js?v=13"></script>
+<script type="module" src="app.js?v=14"></script>
 <script>
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
