@@ -1,6 +1,6 @@
 // The opening trainer: which lines there are (per level and colour), and when each line comes back
 // (like a flash card: right without a mistake = later, a mistake = soon again). Saved on this device.
-import { COURSES, OP_LEVELS } from './openings.js?v=15';
+import { COURSES, OP_LEVELS } from './openings.js?v=16';
 
 const KEY = 'dddchess.op';
 export const DAYS = [1, 3, 7, 16, 35];   // after 1, 2, 3 ... times right in a row
@@ -37,16 +37,16 @@ export function allLines(d = data()) {
 export const stateOf = (id, d = data()) => d.lines[id] || null;   // { n: right in a row, due, seen }
 
 export function counts(d = data(), now = Date.now(), list = allLines(d)) {
-  let fresh = 0, due = 0, learned = 0, next = Infinity;
+  let fresh = 0, due = 0, learned = 0, going = 0, next = Infinity;
   for (const l of list) {
     const s = d.lines[l.id];
     if (!s) fresh++;
     else {
-      if (s.n >= LEARNED) learned++;
+      if (s.n >= LEARNED) learned++; else if (s.n > 0) going++;
       if (s.due <= now) due++; else next = Math.min(next, s.due);
     }
   }
-  return { all: list.length, fresh, due, learned, next };
+  return { all: list.length, fresh, due, learned, going, next };
 }
 export function courseCounts(course, d = data(), now = Date.now()) { return counts(d, now, linesOf(course, d.level)); }
 

@@ -1,9 +1,9 @@
 // Dddothraki 3D-Chess: languages (English, Dutch, German).
 // English texts live in app.js / lessons.js; lang-nl.js and lang-de.js hold the translations.
 // Choice: ?lang=nl in the link, else what you picked before (localStorage 'dddchess.lang'), else the device language.
-import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=12';   // same URL as in app.js
-import { NL } from './lang-nl.js?v=12';
-import { DE } from './lang-de.js?v=12';
+import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=13';   // same URL as in app.js
+import { NL } from './lang-nl.js?v=13';
+import { DE } from './lang-de.js?v=13';
 
 export const LANGS = ['en', 'nl', 'de'];
 const PACKS = { nl: NL, de: DE };
@@ -290,7 +290,9 @@ const EN = {
   opOn: "On",
   opOff: "Off",
   opOnly: "▶ Only this one",
-  opCourseCount: "{a}/{b} learned · {d} to practise · {n} new",
+  opCourseCount: "{a}/{b} learned · {g} on the way · {d} to practise · {n} new",
+  opGoing: "on the way",
+  opLearnedHint: "A line counts as learned after 3 times right from memory on different days: today, tomorrow and 3 days after that. The bar shows how far you are.",
   opFromMemory: "▶ Now from memory",
   opSubLearn: "Learn · line {a} of {b} · {l}",
   opSubTest: "From memory · line {a} of {b} · {l}",

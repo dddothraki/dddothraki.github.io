@@ -2,19 +2,19 @@
 import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN } from './rules.js';
 // lessons.js, i18n.js and lang-*.js carry ?v=: steps are matched by number, so they must always be the same version.
 // Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
-import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=12';
-import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=12';
-import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, lineLen, LEARN, QUICK_MATE } from './coach.js?v=15';   // keep ?v= the same as V
-import { addGame, suggest, signed, START } from './rating.js?v=15';
-import { syncLevel, syncPuzzles, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=15';
-import * as games from './games.js?v=15';
-import * as practice from './practice.js?v=15';
-import * as online from './online.js?v=15';
-import * as puzzle from './puzzle.js?v=15';
-import * as optrain from './optrain.js?v=15';
-import { noteFor } from './opnotes.js?v=15';
+import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=13';
+import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=13';
+import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, lineLen, LEARN, QUICK_MATE } from './coach.js?v=16';   // keep ?v= the same as V
+import { addGame, suggest, signed, START } from './rating.js?v=16';
+import { syncLevel, syncPuzzles, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=16';
+import * as games from './games.js?v=16';
+import * as practice from './practice.js?v=16';
+import * as online from './online.js?v=16';
+import * as puzzle from './puzzle.js?v=16';
+import * as optrain from './optrain.js?v=16';
+import { noteFor } from './opnotes.js?v=16';
 
-const V = '15';
+const V = '16';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -2756,7 +2756,7 @@ function renderOpenings() {
         <button class="mini" data-tog="${c.id}" aria-pressed="${on}">${esc(t(on ? 'opOn' : 'opOff'))}</button></div>
       <p class="small">${esc(opAbout(c))}</p>
       <div class="bar"><i style="width:${pct}%"></i></div>
-      <div class="opFoot"><span class="small">${esc(t('opCourseCount', { a: k.learned, b: k.all, d: k.due, n: k.fresh }))}</span>
+      <div class="opFoot"><span class="small">${esc(t('opCourseCount', { a: k.learned, b: k.all, g: k.going, d: k.due, n: k.fresh }))}</span>
         <button class="mini" data-only="${c.id}">${esc(t('opOnly'))}</button></div>
     </div>`;
   }).join('');
@@ -2767,7 +2767,8 @@ function renderOpenings() {
     <div class="label">${esc(t('opLevel'))}</div>
     ${opt('opLevels', [['beginner', t('opBeginner')], ['intermediate', t('opIntermediate')], ['advanced', t('opAdvanced')]], d.level)}
     <p class="small" style="margin:0">${esc(t({ beginner: 'opBeginnerSub', intermediate: 'opIntermediateSub', advanced: 'opAdvancedSub' }[d.level]))}</p>
-    <div class="tiles">${tile(n.fresh, 'opNew')}${tile(n.due, 'opDue')}${tile(n.learned, 'opLearned')}</div>
+    <div class="tiles four">${tile(n.fresh, 'opNew')}${tile(n.due, 'opDue')}${tile(n.going, 'opGoing')}${tile(n.learned, 'opLearned')}</div>
+    <p class="small" style="margin:0">${esc(t('opLearnedHint'))}</p>
     ${set.length ? `<button id="opGo" class="go big mid">${esc(t('opGo', { n: set.length }))}</button>`
       : n.all ? `<p class="task">${esc(t('opAllDone'))}${n.next < Infinity ? ' ' + esc(n.next < optrain.dayStart(1) ? t('opToday') : nextBack(Math.round((n.next - optrain.dayStart(0)) / 864e5))) : ''}</p><button id="opAny" class="ghost">${esc(t('opAny'))}</button>`
         : `<p class="task">${esc(t('opNoneOn'))}</p>`}
@@ -2943,7 +2944,7 @@ function openingsDone(S) {
   const n = optrain.counts();
   panel({
     title: t('hOpenings'), sub: '',
-    body: `<p class="task">${esc(t('opSetDone', { a: right, b: all }))}</p><p class="small">${esc(n.due + n.fresh ? t('opMoreWaiting', { n: n.due + n.fresh }) : t('opAllDone'))}</p>`,
+    body: `<p class="task">${esc(t('opSetDone', { a: right, b: all }))}</p>${right ? `<p class="small">${esc(t('opLearnedHint'))}</p>` : ''}<p class="small">${esc(n.due + n.fresh ? t('opMoreWaiting', { n: n.due + n.fresh }) : t('opAllDone'))}</p>`,
     ctl: [{ label: '←', cls: 'ghost sq', aria: t('aBack'), fn: () => show('openings') },
       n.due + n.fresh ? { label: t('opGo', { n: Math.min(OP_SET, n.due + n.fresh) }), cls: 'go', id: 'nextBtn', fn: () => startOpenings(optrain.pick(OP_SET)) } : { label: t('opToList'), cls: 'go', id: 'nextBtn', fn: () => show('openings') }],
   });
