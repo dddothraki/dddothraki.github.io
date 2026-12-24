@@ -223,6 +223,8 @@ export const NL = {
     gmNone: 'Nog geen partijen. Speel tegen de computer: je laatste {n} partijen komen hier te staan, zodat je ze kunt terugkijken.',
     gmOpen: 'Niet afgemaakt', gmMoves: v => `${v.n} zet${v.n === 1 ? '' : 'ten'}`, gmYou: 'je speelde met {c}',
     gmKeep: 'Bewaar deze partij', gmKept: 'Bewaard',
+    gmCounts: '🏅 Telt mee voor je niveau ({d})',
+    gmCnt: v => `🏅 ${v.n === 1 ? `Deze partij telt ${v.a ? '' : 'niet '}mee` : `${v.a || 'Geen'} van deze ${v.n} partijen ${v.a === 1 || !v.a ? 'telt' : 'tellen'} mee`} voor je niveau.${v.b ? ` Nog ${v.b} ${v.b === 1 ? 'partij die meetelt staat' : 'partijen die meetellen staan'} niet in deze lijst: verwijderd, ouder of van een ander apparaat.` : ''} Met hulp (💡, ↶, 👁 of de analyse), tegen een vriend of niet afgemaakt telt niet mee.`,
     gmChoose: 'Partijen verwijderen', gmPickInfo: 'Tik op de partijen die je wilt verwijderen.', gmDelN: v => (v.n ? `Verwijder ${v.n} partij${v.n === 1 ? '' : 'en'}` : 'Verwijderen'),
     gmDelT: v => (v.n === 1 ? 'Deze partij verwijderen?' : `${v.n} partijen verwijderen?`), gmDelNo: 'Bewaren', gmDelYes: 'Verwijderen',
     gmDelX: v => `Je kunt ${v.n === 1 ? 'hem' : 'ze'} niet terughalen.${v.x ? ` ${v.x === 1 ? '1 oefening' : `${v.x} oefeningen`} bij Mijn blunders ${v.x === 1 ? 'gaat' : 'gaan'} ook weg.` : ''} Je niveau blijft gelijk.`,

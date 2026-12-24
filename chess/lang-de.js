@@ -223,6 +223,8 @@ export const DE = {
     gmNone: 'Noch keine Partien. Spiele gegen den Computer: Deine letzten {n} Partien stehen dann hier und du kannst sie noch einmal ansehen.',
     gmOpen: 'Nicht beendet', gmMoves: v => `${v.n} ${v.n === 1 ? 'Zug' : 'Züge'}`, gmYou: 'du hast {c} gespielt',
     gmKeep: 'Partie behalten', gmKept: 'Wird behalten',
+    gmCounts: '🏅 Zählt für dein Niveau ({d})',
+    gmCnt: v => `🏅 ${v.n === 1 ? `Diese Partie zählt ${v.a ? '' : 'nicht '}` : `${v.a || 'Keine'} von diesen ${v.n} Partien ${v.a === 1 || !v.a ? 'zählt' : 'zählen'} `}für dein Niveau.${v.b ? ` ${v.b} weitere ${v.b === 1 ? 'Partie, die zählt, ist' : 'Partien, die zählen, sind'} nicht in dieser Liste: gelöscht, älter oder von einem anderen Gerät.` : ''} Partien mit Hilfe (💡, ↶, 👁 oder die Analyse), gegen einen Freund oder nicht beendete zählen nicht.`,
     gmChoose: 'Partien löschen', gmPickInfo: 'Tippe auf die Partien, die du löschen willst.', gmDelN: v => (v.n ? `${v.n} Partie${v.n === 1 ? '' : 'n'} löschen` : 'Löschen'),
     gmDelT: v => (v.n === 1 ? 'Diese Partie löschen?' : `${v.n} Partien löschen?`), gmDelNo: 'Behalten', gmDelYes: 'Löschen',
     gmDelX: v => `Du kannst sie nicht zurückholen.${v.x ? ` ${v.x === 1 ? '1 Übung' : `${v.x} Übungen`} bei Meine Patzer ${v.x === 1 ? 'verschwindet' : 'verschwinden'} auch.` : ''} Dein Niveau bleibt gleich.`,

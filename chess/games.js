@@ -2,7 +2,7 @@
 // The last RECENT games stay by themselves; a game with a star stays until you take the star off.
 // One game: { id, t (when, ms), l (computer level, or 'friend'), o (the friend's name), c (your side 'w' | 'b'), m ('e2e4 e7e5 ...'),
 //   s (1 won, 0.5 draw, 0 lost, null not finished), k (1 = star), acc (accuracy in %, once analysed),
-//   b (1 = your mistakes in it are already exercises, see practice.js) }
+//   b (1 = your mistakes in it are already exercises, see practice.js), e (when it counted for your level: its id in the level's history) }
 export const RECENT = 10;
 // gamesAn2: the engine now keeps its whole example line; analyses from before (often a line of one move) are done again
 const KEY = 'dddchess.games', KEY_AN = 'dddchess.gamesAn2';
@@ -25,10 +25,11 @@ export function list() {
 export const find = id => list().find(g => g.id === id) || null;
 
 // Add a game, or update it when it is already there. Only a new game pushes out an old one.
-export function record({ id, t, l, c, m, s, o }) {
+export function record({ id, t, l, c, m, s, o, e }) {
   let a = list();
   const old = a.find(g => g.id === id);
   const add = typeof o === 'string' && o ? { o } : {};
+  if (typeof e === 'string' && e) add.e = e;
   if (old) {
     if (old.m !== m) { if (old.acc !== undefined) dropAnalysis([id]); delete old.acc; delete old.b; }
     Object.assign(old, { t, l, c, m, s }, add);
@@ -38,6 +39,22 @@ export function record({ id, t, l, c, m, s, o }) {
     if (out.length) { a = a.filter(g => !out.includes(g)); dropAnalysis(out.map(g => g.id)); }
   }
   return write(KEY, a);
+}
+
+// Which of these games count for your level: a Map of game id -> its entry in the level's history (hist, see rating.js).
+// Games from before 'e' was kept are found by the same level, side and result at the same moment.
+export function counted(a, hist) {
+  const out = new Map(), used = new Set(), pairs = [];
+  for (const g of a) { const h = g.e && hist.find(x => x.id === g.e); if (h && !used.has(h)) { out.set(g.id, h); used.add(h); } }
+  for (const g of a) {
+    if (g.e || g.l === 'friend' || g.s === null) continue;
+    for (const h of hist) {
+      const dt = Math.abs(h.t - g.t);
+      if (!used.has(h) && h.l === g.l && h.c === g.c && h.s === g.s && dt < 6e4) pairs.push([dt, g.id, h]);
+    }
+  }
+  for (const [, id, h] of pairs.sort((x, y) => x[0] - y[0])) if (!out.has(id) && !used.has(h)) { out.set(id, h); used.add(h); }
+  return out;
 }
 
 // a star on or off; an older game without a star stays until the next new game

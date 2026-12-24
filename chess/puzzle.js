@@ -1,5 +1,5 @@
 // The daily puzzle and "More puzzles": which puzzle, your streak of days and your puzzle level (on this device).
-import { PUZZLES } from './puzzles.js?v=17';
+import { PUZZLES } from './puzzles.js?v=18';
 
 const KEY = 'dddchess.pz';
 const DAY0 = Date.UTC(2026, 11, 22);   // day 0 of the daily puzzle

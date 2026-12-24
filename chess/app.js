@@ -2,19 +2,19 @@
 import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN } from './rules.js';
 // lessons.js, i18n.js and lang-*.js carry ?v=: steps are matched by number, so they must always be the same version.
 // Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
-import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=14';
-import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=14';
-import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, lineLen, LEARN, QUICK_MATE } from './coach.js?v=17';   // keep ?v= the same as V
-import { addGame, suggest, signed, START } from './rating.js?v=17';
-import { syncLevel, syncPuzzles, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=17';
-import * as games from './games.js?v=17';
-import * as practice from './practice.js?v=17';
-import * as online from './online.js?v=17';
-import * as puzzle from './puzzle.js?v=17';
-import * as optrain from './optrain.js?v=17';
-import { noteFor } from './opnotes.js?v=17';
+import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=15';
+import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=15';
+import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, lineLen, LEARN, QUICK_MATE } from './coach.js?v=18';   // keep ?v= the same as V
+import { addGame, suggest, signed, START } from './rating.js?v=18';
+import { syncLevel, syncPuzzles, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=18';
+import * as games from './games.js?v=18';
+import * as practice from './practice.js?v=18';
+import * as online from './online.js?v=18';
+import * as puzzle from './puzzle.js?v=18';
+import * as optrain from './optrain.js?v=18';
+import { noteFor } from './opnotes.js?v=18';
 
-const V = '17';
+const V = '18';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -835,8 +835,8 @@ function startGame(cfg) {
   const keepGame = s => {
     if (cfg.kind !== 'free' || !c.moves.length || (s === null && (c.kept === 'done' || (!c.kept && myMoves() < QUIT_LOSS)))) return;
     const m = c.moves.join(' ');
-    if (c.kept === 'done') { const g = games.find(c.gid); if (g && g.k && g.m !== m) c.gid = gameId(); }   // a finished game with a star stays as it was
-    games.record({ id: c.gid, t: Date.now(), l: cfg.level, c: cfg.side, m, s });
+    if (c.kept === 'done') { const g = games.find(c.gid); if (g && g.k && g.m !== m) { c.gid = gameId(); c.eloId = ''; } }   // a finished game with a star stays as it was
+    games.record({ id: c.gid, t: Date.now(), l: cfg.level, c: cfg.side, m, s, e: c.eloId });
     c.kept = s === null ? 'part' : 'done';
   };
   const rated = () => cfg.kind === 'free' && !c.hints && !c.undone && !c.peeked && !c.looked;
@@ -845,7 +845,7 @@ function startGame(cfg) {
     const g = { id: gameId(), l: cfg.level, s, c: cfg.side, t: Date.now(), nm: linkedName().toLowerCase() };   // nm: '' = no name yet
     const r = addGame(store.d.elo, LEVELS[cfg.level].rating, s, g);
     store.d.eloOut = store.d.eloOut.concat([g]).slice(-300);
-    c.levelCounted = true;
+    c.levelCounted = true; c.eloId = g.id;
     return r;
   };
   // leaving a game that counts, after a few of your moves, is a loss (like resigning): ask first
@@ -1429,11 +1429,12 @@ function askDelete(ids, done) {
 }
 
 function renderGames() {
-  const L = games.list();
+  const L = games.list(), cnt = games.counted(L, store.d.elo.hist);
   if (!L.length) gmPick = null;
   if (gmPick) gmPick = new Set([...gmPick].filter(id => L.some(g => g.id === id)));
   $('gmMsg').textContent = gmNote;
   $('gamesInfo').textContent = t(gmPick ? 'gmPickInfo' : L.length ? 'gmInfo' : 'gmNone', { n: games.RECENT });
+  $('gmCnt').textContent = L.length && !gmPick ? t('gmCnt', { a: cnt.size, n: L.length, b: Math.max(0, store.d.elo.n - cnt.size) }) : '';
   $('gmChoose').classList.toggle('hidden', !L.length || !!gmPick);
   $('gmBar').classList.toggle('hidden', !gmPick);
   const bar = () => { $('gmDel').textContent = '🗑 ' + t('gmDelN', { n: gmPick.size }); $('gmDel').disabled = !gmPick.size; };
@@ -1443,7 +1444,7 @@ function renderGames() {
     const bits = [t(g.c === 'w' ? 'cWhite' : 'cBlack'), t('gmMoves', { n: mine }), gameDate(g.t)];
     if (Number.isFinite(g.acc)) bits.push(t('anAcc', { n: g.acc }));
     const cls = g.s === 1 ? 'gW' : g.s === 0 ? 'gL' : '', sign = g.s === 1 ? '✓' : g.s === 0 ? '✕' : g.s === null ? '…' : '½';
-    const text = `<span class="num ${cls}" aria-hidden="true">${sign}</span><span class="it"><b>${esc(gameName(g))}</b><small>${esc(bits.join(' · '))}</small></span>`;
+    const text = `<span class="num ${cls}" aria-hidden="true">${sign}</span><span class="it"><b>${esc(gameName(g))}</b><small>${esc(bits.join(' · '))}</small>${cnt.has(g.id) ? `<small class="cnt">${esc(t('gmCounts', { d: signed(cnt.get(g.id).d) }))}</small>` : ''}</span>`;
     if (gmPick) return `<div class="gmRow"><button class="item pick" data-pick="${esc(g.id)}" role="checkbox" aria-checked="${gmPick.has(g.id)}">${text}${g.k ? '<span class="stars" aria-hidden="true">★</span>' : ''}<span class="tick" aria-hidden="true">✓</span></button></div>`;
     return `<div class="gmRow"><button class="item" data-g="${esc(g.id)}">${text}</button><button class="ghost sq star" data-star="${esc(g.id)}"></button></div>`;
   }).join('');
@@ -1476,6 +1477,7 @@ function openReplay(id, at = 0) {
     ms.push(m); sans.push(s); pos.push(p);
   }
   const n = ms.length, moves = g.m.split(' ').slice(0, n), over = pos[n].status().over;
+  const lv = games.counted(games.list(), store.d.elo.hist).get(id);   // what it did for your level
   let cur = Math.max(0, Math.min(n, at));
   const c = { pos: pos[0].clone(), last: 0, token: 0, canMove: () => false, baseMarks: () => stdMarks(c.pos, c.last) };
   show('game');
@@ -1487,7 +1489,7 @@ function openReplay(id, at = 0) {
   for (let j = 0; j < n; j += 2) list += `<span class="n">${j / 2 + 1}.</span>${cell(j)}${j + 1 < n ? cell(j + 1) : '<span></span>'}`;
   panel({
     title: gameName(g), sub: `${gameDate(g.t)} · ${t('gmYou', { c: t(g.c === 'w' ? 'whiteL' : 'blackL') })}`,
-    body: `<p class="minis"><button class="mini star" id="rpStar"></button><button class="mini" id="rpDel">🗑 ${esc(t('gmDelYes'))}</button></p>${list}</div>`,
+    body: `<p class="minis"><button class="mini star" id="rpStar"></button><button class="mini" id="rpDel">🗑 ${esc(t('gmDelYes'))}</button></p>${lv ? `<p class="small cnt">${esc(t('rtEnd', { a: lv.r - lv.d, b: lv.r, d: signed(lv.d) }))}</p>` : ''}${list}</div>`,
     ctl: [
       { label: '←', cls: 'ghost sq', aria: t('aBack'), fn: () => show('games') },
       { label: '◀', cls: 'ghost sq', id: 'rpPrev', aria: t('laPrev'), fn: () => goto(cur - 1) },

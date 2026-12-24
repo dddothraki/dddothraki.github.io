@@ -1,7 +1,7 @@
 // Play a friend with a code: the connection to a chess room on the score server (ChessRoom, WebSocket).
 // The room is the referee: it checks every move, keeps the clock and decides the result. This file only talks to it:
 // it connects, comes back by itself after a lost connection (same player id, same colour), and passes the messages on.
-import { apiBase, linkedName, keyFor } from './account.js?v=17';
+import { apiBase, linkedName, keyFor } from './account.js?v=18';
 
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const CODE_RE = /^[A-HJ-NP-Z2-9]{5}$/;

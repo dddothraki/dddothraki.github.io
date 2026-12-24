@@ -7,7 +7,7 @@
 //   q ('b' blunder, 'm' mistake, 'i' a quick mate you missed), k (kind, see LEARN in coach.js, or ''), r (the coach's reasons),
 //   b (box: how often solved by yourself in a row), d (when it comes back, ms), v (2: engine results with whole example lines) }
 import { Position, START_FEN } from './rules.js';
-import { LEARN, QUICK_MATE, judgeTry } from './coach.js?v=17';   // the same URL as in app.js
+import { LEARN, QUICK_MATE, judgeTry } from './coach.js?v=18';   // the same URL as in app.js
 
 const KEY = 'dddchess.practice';
 export const DAYS = [1, 3, 8];
