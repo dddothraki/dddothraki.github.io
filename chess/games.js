@@ -48,6 +48,15 @@ export function star(id, on) {
   return write(KEY, a);
 }
 
+// delete games for good, also the ones with a star. Returns false when that could not be kept.
+export function remove(ids) {
+  const a = list(), left = a.filter(g => !ids.includes(g.id));
+  if (left.length === a.length) return true;
+  if (!write(KEY, left)) return false;
+  dropAnalysis(ids);
+  return true;
+}
+
 // your mistakes in this game (with these moves) are now exercises
 export function collected(id, m) {
   const a = list(), g = a.find(x => x.id === id);

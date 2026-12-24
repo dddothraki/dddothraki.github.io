@@ -1,9 +1,9 @@
 // Dddothraki 3D-Chess: languages (English, Dutch, German).
 // English texts live in app.js / lessons.js; lang-nl.js and lang-de.js hold the translations.
 // Choice: ?lang=nl in the link, else what you picked before (localStorage 'dddchess.lang'), else the device language.
-import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=13';   // same URL as in app.js
-import { NL } from './lang-nl.js?v=13';
-import { DE } from './lang-de.js?v=13';
+import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=14';   // same URL as in app.js
+import { NL } from './lang-nl.js?v=14';
+import { DE } from './lang-de.js?v=14';
 
 export const LANGS = ['en', 'nl', 'de'];
 const PACKS = { nl: NL, de: DE };
@@ -236,6 +236,10 @@ const EN = {
   gmNone: 'No games yet. Play against the computer: your last {n} games will be here, so you can look back at them.',
   gmOpen: 'Not finished', gmMoves: v => `${v.n} move${v.n === 1 ? '' : 's'}`, gmYou: 'you played {c}',
   gmKeep: 'Keep this game', gmKept: 'Kept',
+  gmChoose: 'Delete games', gmPickInfo: 'Tap the games you want to delete.', gmDelN: v => (v.n ? `Delete ${v.n} game${v.n === 1 ? '' : 's'}` : 'Delete'),
+  gmDelT: v => (v.n === 1 ? 'Delete this game?' : `Delete ${v.n} games?`), gmDelNo: 'Keep', gmDelYes: 'Delete',
+  gmDelX: v => `You can't get ${v.n === 1 ? 'it' : 'them'} back.${v.x ? ` ${v.x === 1 ? '1 exercise' : `${v.x} exercises`} in My blunders will go too.` : ''} Your level stays the same.`,
+  gmGone: v => (v.n === 1 ? 'The game is deleted.' : `${v.n} games are deleted.`),
   gmStart: 'The start of the game. Press ▶ to play it move by move.', gmStopped: 'The game stopped here.',
 
   // ---------- practise my blunders: the mistakes from your own games as exercises ----------

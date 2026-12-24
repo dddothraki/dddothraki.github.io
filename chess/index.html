@@ -81,6 +81,13 @@
   .num.gL { background:#5a2320; color:var(--bad-ink); }
   .gmRow .star { font-size:22px; line-height:1; min-width:48px; }
   .star.on { color:var(--gold-ink); border-color:var(--gold-ink); }
+  #gmMsg:empty { display:none; }
+  .pick .tick { flex:none; width:26px; height:26px; border-radius:7px; border:2px solid var(--muted); display:grid; place-items:center; font-weight:900; color:transparent; }
+  .pick[aria-checked=true] { border-color:var(--gold-ink); }
+  .pick[aria-checked=true] .tick { background:var(--gold); border-color:var(--gold); color:#111; }
+  #gmBar { position:sticky; bottom:0; display:flex; gap:8px; padding:12px 0 calc(12px + env(safe-area-inset-bottom)); background:linear-gradient(transparent, var(--bg) 30%); z-index:2; }
+  #gmBar.hidden { display:none; }
+  #gmDel { flex:1; }
   /* practise my blunders */
   #prBox { display:flex; flex-direction:column; gap:12px; }
   #prBox p, #prBox .bar { margin:0; }
@@ -376,8 +383,11 @@
 <div id="games" class="screen hidden">
   <div class="col">
     <div class="head"><button class="ghost sq" data-back="free" data-i18n-aria="aBack" aria-label="Back">←</button><h2 data-i18n="hGames">My games</h2></div>
+    <p class="small" id="gmMsg" role="status" style="margin:0;color:var(--hi)"></p>
     <p class="small" id="gamesInfo" style="margin:0"></p>
+    <div class="minis"><button class="mini hidden" id="gmChoose">🗑 <span data-i18n="gmChoose">Delete games</span></button></div>
     <div id="gameList" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div id="gmBar" class="hidden"><button class="ghost" id="gmStop" data-i18n="rtCancel">Cancel</button><button class="go" id="gmDel"></button></div>
   </div>
 </div>
 
@@ -435,7 +445,7 @@
   <div class="sheet"><div id="endStars"></div><h2 id="endTitle"></h2><p id="endText"></p><p id="endRate" class="hidden"></p><div id="endBtns"></div></div>
 </div>
 
-<script type="module" src="app.js?v=16"></script>
+<script type="module" src="app.js?v=17"></script>
 <script>
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

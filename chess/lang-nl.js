@@ -223,6 +223,10 @@ export const NL = {
     gmNone: 'Nog geen partijen. Speel tegen de computer: je laatste {n} partijen komen hier te staan, zodat je ze kunt terugkijken.',
     gmOpen: 'Niet afgemaakt', gmMoves: v => `${v.n} zet${v.n === 1 ? '' : 'ten'}`, gmYou: 'je speelde met {c}',
     gmKeep: 'Bewaar deze partij', gmKept: 'Bewaard',
+    gmChoose: 'Partijen verwijderen', gmPickInfo: 'Tik op de partijen die je wilt verwijderen.', gmDelN: v => (v.n ? `Verwijder ${v.n} partij${v.n === 1 ? '' : 'en'}` : 'Verwijderen'),
+    gmDelT: v => (v.n === 1 ? 'Deze partij verwijderen?' : `${v.n} partijen verwijderen?`), gmDelNo: 'Bewaren', gmDelYes: 'Verwijderen',
+    gmDelX: v => `Je kunt ${v.n === 1 ? 'hem' : 'ze'} niet terughalen.${v.x ? ` ${v.x === 1 ? '1 oefening' : `${v.x} oefeningen`} bij Mijn blunders ${v.x === 1 ? 'gaat' : 'gaan'} ook weg.` : ''} Je niveau blijft gelijk.`,
+    gmGone: v => (v.n === 1 ? 'De partij is verwijderd.' : `${v.n} partijen zijn verwijderd.`),
     gmStart: 'Het begin van de partij. Druk op ▶ om hem zet voor zet na te spelen.', gmStopped: 'Hier is de partij gestopt.',
 
     // ---------- mijn blunders oefenen ----------

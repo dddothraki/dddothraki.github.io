@@ -7,7 +7,7 @@
 //   q ('b' blunder, 'm' mistake, 'i' a quick mate you missed), k (kind, see LEARN in coach.js, or ''), r (the coach's reasons),
 //   b (box: how often solved by yourself in a row), d (when it comes back, ms), v (2: engine results with whole example lines) }
 import { Position, START_FEN } from './rules.js';
-import { LEARN, QUICK_MATE, judgeTry } from './coach.js?v=16';   // the same URL as in app.js
+import { LEARN, QUICK_MATE, judgeTry } from './coach.js?v=17';   // the same URL as in app.js
 
 const KEY = 'dddchess.practice';
 export const DAYS = [1, 3, 8];
@@ -123,6 +123,11 @@ export function refresh(id, e0, e1) {
 }
 
 export function drop(id) { write(list().filter(x => x.id !== id)); }
+// the exercises that came from games you delete
+export function dropGames(gids) {
+  const a = list(), left = a.filter(x => !gids.includes(x.g));
+  return left.length === a.length || write(left);
+}
 
 // Solved (own: by yourself, without help or a wrong move) or not. Returns when it comes back: days from today, 0 = learned, null = no change.
 export function grade(id, own, now = Date.now()) {

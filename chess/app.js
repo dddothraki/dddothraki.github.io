@@ -2,19 +2,19 @@
 import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN } from './rules.js';
 // lessons.js, i18n.js and lang-*.js carry ?v=: steps are matched by number, so they must always be the same version.
 // Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
-import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=13';
-import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=13';
-import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, lineLen, LEARN, QUICK_MATE } from './coach.js?v=16';   // keep ?v= the same as V
-import { addGame, suggest, signed, START } from './rating.js?v=16';
-import { syncLevel, syncPuzzles, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=16';
-import * as games from './games.js?v=16';
-import * as practice from './practice.js?v=16';
-import * as online from './online.js?v=16';
-import * as puzzle from './puzzle.js?v=16';
-import * as optrain from './optrain.js?v=16';
-import { noteFor } from './opnotes.js?v=16';
+import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=14';
+import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=14';
+import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, lineLen, LEARN, QUICK_MATE } from './coach.js?v=17';   // keep ?v= the same as V
+import { addGame, suggest, signed, START } from './rating.js?v=17';
+import { syncLevel, syncPuzzles, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=17';
+import * as games from './games.js?v=17';
+import * as practice from './practice.js?v=17';
+import * as online from './online.js?v=17';
+import * as puzzle from './puzzle.js?v=17';
+import * as optrain from './optrain.js?v=17';
+import { noteFor } from './opnotes.js?v=17';
 
-const V = '16';
+const V = '17';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -220,7 +220,7 @@ function show(id) {
   if (id === 'lessons') renderLessonList();
   if (id === 'challenges') renderChallengeList();
   if (id === 'free') { if (!link.open) link.msg = ''; drawFree(); renderFree(); checkServer({ quiet: true }); }
-  if (id === 'games') renderGames();
+  if (id === 'games') { gmPick = null; gmNote = ''; renderGames(); }
   if (id === 'friend') { renderFriend(); if (!fr.room) frLoadTop(); }
   if (id === 'puzzles') renderPuzzles();
   if (id === 'openings') renderOpenings();
@@ -1411,18 +1411,56 @@ function wireStar(el, id, text = true, name = '') {
 }
 const starButton = id => ({ label: '', cls: 'ghost star', fn: () => {}, wire: el => wireStar(el, id) });
 
+let gmPick = null;   // the games ticked to delete (a Set of ids), null when you are not choosing
+let gmNote = '';     // what just happened ("2 games deleted")
+
+// ask first, then delete these games with their exercises; done: what to do after that
+function askDelete(ids, done) {
+  const n = ids.length, x = ids.reduce((s, id) => s + practice.ofGame(id).length, 0);
+  endDialog({
+    title: t('gmDelT', { n }), text: t('gmDelX', { n, x }), stars: -1,
+    buttons: [
+      { label: esc(t('gmDelNo')), cls: 'go', fn: () => {} },
+      { label: '🗑 ' + esc(t('gmDelYes')), cls: 'ghost', fn: () => { if (games.remove(ids)) { practice.dropGames(ids); done(t('gmGone', { n })); } },
+        // the second tap of a double tap must not land here
+        wire: el => { const go = el.onclick, at = performance.now(); el.onclick = () => { if (performance.now() - at > 500) go(); }; } },
+    ],
+  });
+}
+
 function renderGames() {
   const L = games.list();
-  $('gamesInfo').textContent = t(L.length ? 'gmInfo' : 'gmNone', { n: games.RECENT });
+  if (!L.length) gmPick = null;
+  if (gmPick) gmPick = new Set([...gmPick].filter(id => L.some(g => g.id === id)));
+  $('gmMsg').textContent = gmNote;
+  $('gamesInfo').textContent = t(gmPick ? 'gmPickInfo' : L.length ? 'gmInfo' : 'gmNone', { n: games.RECENT });
+  $('gmChoose').classList.toggle('hidden', !L.length || !!gmPick);
+  $('gmBar').classList.toggle('hidden', !gmPick);
+  const bar = () => { $('gmDel').textContent = '🗑 ' + t('gmDelN', { n: gmPick.size }); $('gmDel').disabled = !gmPick.size; };
+  if (gmPick) bar();
   $('gameList').innerHTML = L.map(g => {
     const n = g.m.split(' ').length, mine = g.c === 'w' ? Math.ceil(n / 2) : Math.floor(n / 2);
     const bits = [t(g.c === 'w' ? 'cWhite' : 'cBlack'), t('gmMoves', { n: mine }), gameDate(g.t)];
     if (Number.isFinite(g.acc)) bits.push(t('anAcc', { n: g.acc }));
     const cls = g.s === 1 ? 'gW' : g.s === 0 ? 'gL' : '', sign = g.s === 1 ? '✓' : g.s === 0 ? '✕' : g.s === null ? '…' : '½';
-    return `<div class="gmRow"><button class="item" data-g="${esc(g.id)}"><span class="num ${cls}" aria-hidden="true">${sign}</span><span class="it"><b>${esc(gameName(g))}</b><small>${esc(bits.join(' · '))}</small></span></button><button class="ghost sq star" data-star="${esc(g.id)}"></button></div>`;
+    const text = `<span class="num ${cls}" aria-hidden="true">${sign}</span><span class="it"><b>${esc(gameName(g))}</b><small>${esc(bits.join(' · '))}</small></span>`;
+    if (gmPick) return `<div class="gmRow"><button class="item pick" data-pick="${esc(g.id)}" role="checkbox" aria-checked="${gmPick.has(g.id)}">${text}${g.k ? '<span class="stars" aria-hidden="true">★</span>' : ''}<span class="tick" aria-hidden="true">✓</span></button></div>`;
+    return `<div class="gmRow"><button class="item" data-g="${esc(g.id)}">${text}</button><button class="ghost sq star" data-star="${esc(g.id)}"></button></div>`;
   }).join('');
+  for (const b of $('gameList').querySelectorAll('[data-pick]')) b.onclick = () => {
+    const id = b.dataset.pick, on = !gmPick.has(id);
+    if (on) gmPick.add(id); else gmPick.delete(id);
+    b.setAttribute('aria-checked', on);
+    bar();
+  };
   for (const b of $('gameList').querySelectorAll('[data-g]')) b.onclick = () => openReplay(b.dataset.g);
   for (const b of $('gameList').querySelectorAll('[data-star]')) { const g = L.find(x => x.id === b.dataset.star); wireStar(b, g.id, false, gameName(g) + ', ' + gameDate(g.t)); }
+}
+
+function wireGames() {
+  $('gmChoose').onclick = () => { gmPick = new Set(); gmNote = ''; renderGames(); };
+  $('gmStop').onclick = () => { gmPick = null; renderGames(); };
+  $('gmDel').onclick = () => { if (gmPick && gmPick.size) askDelete([...gmPick], note => { gmPick = null; gmNote = note; renderGames(); }); };
 }
 
 // play through a kept game; at: how many moves are on the board
@@ -1449,7 +1487,7 @@ function openReplay(id, at = 0) {
   for (let j = 0; j < n; j += 2) list += `<span class="n">${j / 2 + 1}.</span>${cell(j)}${j + 1 < n ? cell(j + 1) : '<span></span>'}`;
   panel({
     title: gameName(g), sub: `${gameDate(g.t)} · ${t('gmYou', { c: t(g.c === 'w' ? 'whiteL' : 'blackL') })}`,
-    body: `<p><button class="mini star" id="rpStar"></button></p>${list}</div>`,
+    body: `<p class="minis"><button class="mini star" id="rpStar"></button><button class="mini" id="rpDel">🗑 ${esc(t('gmDelYes'))}</button></p>${list}</div>`,
     ctl: [
       { label: '←', cls: 'ghost sq', aria: t('aBack'), fn: () => show('games') },
       { label: '◀', cls: 'ghost sq', id: 'rpPrev', aria: t('laPrev'), fn: () => goto(cur - 1) },
@@ -1461,6 +1499,7 @@ function openReplay(id, at = 0) {
     ],
   });
   wireStar($('rpStar'), id);
+  $('rpDel').onclick = () => askDelete([id], note => { show('games'); gmNote = note; renderGames(); });
   const text = () => {
     let s = t('gmStart');
     if (cur) {
@@ -2263,6 +2302,7 @@ function frMake(m, prev) {
   };
   const keep = () => {
     if (c.moves.length < 2 && !c.over) return;
+    if (c.kept && !games.find(c.gid)) return;   // you deleted it under "My games"
     const s = !c.over || !c.result ? null : c.result.winner === null ? (c.result.why === 'abort' ? null : 0.5) : c.result.winner === side ? 1 : 0;
     if (c.result && c.result.why === 'abort' && c.moves.length < 2) return;
     games.record({ id: c.gid, t: Date.now(), l: 'friend', o: c.opp, c: side, m: c.moves.join(' '), s });
@@ -2993,6 +3033,7 @@ async function init() {
     if (!$('puzzles').classList.contains('hidden')) renderPuzzles();
     if (!$('openings').classList.contains('hidden')) renderOpenings();
   });
+  wireGames();
   $('goLessons').onclick = () => show('lessons');
   $('goChallenges').onclick = () => show('challenges');
   $('goFree').onclick = () => show('free');
