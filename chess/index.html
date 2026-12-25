@@ -81,7 +81,8 @@
   .num.gL { background:#5a2320; color:var(--bad-ink); }
   .gmRow .star { font-size:22px; line-height:1; min-width:48px; }
   .star.on { color:var(--gold-ink); border-color:var(--gold-ink); }
-  #gmMsg:empty, #gmCnt:empty { display:none; }
+  #gmMsg:empty, #gmCnt:empty, #gmOut:empty { display:none; }
+  #gmOut { margin:8px 0 0; display:flex; flex-direction:column; gap:4px; }
   .small.cnt, .item small.cnt { color:var(--gold-ink); }
   .pick .tick { flex:none; width:26px; height:26px; border-radius:7px; border:2px solid var(--muted); display:grid; place-items:center; font-weight:900; color:transparent; }
   .pick[aria-checked=true] { border-color:var(--gold-ink); }
@@ -397,6 +398,7 @@
     <p class="small" id="gmCnt" style="margin:0"></p>
     <div class="minis"><button class="mini hidden" id="gmChoose">🗑 <span data-i18n="gmChoose">Delete games</span></button></div>
     <div id="gameList" style="display:flex;flex-direction:column;gap:8px"></div>
+    <p class="small" id="gmOut"></p>
     <div id="gmBar" class="hidden"><button class="ghost" id="gmStop" data-i18n="rtCancel">Cancel</button><button class="go" id="gmDel"></button></div>
   </div>
 </div>
@@ -455,7 +457,7 @@
   <div class="sheet"><div id="endStars"></div><h2 id="endTitle"></h2><p id="endText"></p><p id="endRate" class="hidden"></p><div id="endBtns"></div></div>
 </div>
 
-<script type="module" src="app.js?v=19"></script>
+<script type="module" src="app.js?v=20"></script>
 <script>
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

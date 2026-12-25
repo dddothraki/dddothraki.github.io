@@ -1,9 +1,9 @@
 // Dddothraki 3D-Chess: languages (English, Dutch, German).
 // English texts live in app.js / lessons.js; lang-nl.js and lang-de.js hold the translations.
 // Choice: ?lang=nl in the link, else what you picked before (localStorage 'dddchess.lang'), else the device language.
-import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=16';   // same URL as in app.js
-import { NL } from './lang-nl.js?v=16';
-import { DE } from './lang-de.js?v=16';
+import { CHAPTERS, LESSONS, CHALLENGES, LEVELS } from './lessons.js?v=17';   // same URL as in app.js
+import { NL } from './lang-nl.js?v=17';
+import { DE } from './lang-de.js?v=17';
 
 export const LANGS = ['en', 'nl', 'de'];
 const PACKS = { nl: NL, de: DE };
@@ -237,8 +237,12 @@ const EN = {
   gmOpen: 'Not finished', gmMoves: v => `${v.n} move${v.n === 1 ? '' : 's'}`, gmYou: 'you played {c}',
   gmKeep: 'Keep this game', gmKept: 'Kept',
   gmCounts: '🏅 Counts for your level ({d})',
-  gmCnt: v => `🏅 ${v.n === 1 ? `This game ${v.a ? 'counts' : 'does not count'}` : `${v.a || 'None'} of these ${v.n} games count${v.a === 1 ? 's' : ''}`} for your level.${v.b ? ` ${v.b} more that count${v.b === 1 ? 's is' : ' are'} not in this list: deleted, older or from another device.` : ''} Games with help (💡, ↶, 👁 or the analysis), against a friend or not finished do not count.`,
+  gmCnt: v => `🏅 ${v.n === 1 ? `This game ${v.a ? 'counts' : 'does not count'}` : `${v.a || 'None'} of these ${v.n} games count${v.a === 1 ? 's' : ''}`} for your level.${v.b ? ` ${v.b} more that count${v.b === 1 ? 's is' : ' are'} not in this list, see the bottom.` : ''} Games with help (💡, ↶, 👁 or the analysis), against a friend or not finished do not count.`,
   gmBl: v => (v.n ? `${v.n} blunder${v.n === 1 ? '' : 's'}` : 'no blunders'),
+  gmCountsAs: v => `🏅 Counts as a ${['loss', 'draw', 'win'][v.s * 2]} (${v.d}), played on with Undo after that`,
+  rtCountedAs: v => `🏅 This game already counted as a ${['loss', 'draw', 'win'][v.s * 2]}. Playing on with Undo does not change your level.`,
+  gmOut: v => (v.n === 1 ? '🏅 Also counts, but is not in this list:' : `🏅 Also count, but are not in this list (${v.n}):`),
+  gmOutMore: 'and {n} more', gmOutWhy: 'Deleted, too old for this list or played on another device.',
   gmNo: 'Does not count: {w}', gmNoH: '💡 Hint used', gmNoU: '↶ Undo used', gmNoL: '👁 Look ahead used', gmNoA: 'analysis opened while playing',
   pgTitle: '📈 Blunders per game', pgTap: 'Tap a bar to see which game it is.', pgSee: 'Look at the game',
   pgMore: v => `Finish and analyse ${v.n} more game${v.n === 1 ? '' : 's'} of at least 5 moves, then you can see whether you make fewer blunders.`,

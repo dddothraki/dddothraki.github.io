@@ -2,19 +2,19 @@
 import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN } from './rules.js';
 // lessons.js, i18n.js and lang-*.js carry ?v=: steps are matched by number, so they must always be the same version.
 // Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
-import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=16';
-import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=16';
-import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, lineLen, LEARN, QUICK_MATE } from './coach.js?v=19';   // keep ?v= the same as V
-import { addGame, suggest, signed, START } from './rating.js?v=19';
-import { syncLevel, syncPuzzles, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=19';
-import * as games from './games.js?v=19';
-import * as practice from './practice.js?v=19';
-import * as online from './online.js?v=19';
-import * as puzzle from './puzzle.js?v=19';
-import * as optrain from './optrain.js?v=19';
-import { noteFor } from './opnotes.js?v=19';
+import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=17';
+import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=17';
+import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, lineLen, LEARN, QUICK_MATE } from './coach.js?v=20';   // keep ?v= the same as V
+import { addGame, suggest, signed, START } from './rating.js?v=20';
+import { syncLevel, syncPuzzles, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=20';
+import * as games from './games.js?v=20';
+import * as practice from './practice.js?v=20';
+import * as online from './online.js?v=20';
+import * as puzzle from './puzzle.js?v=20';
+import * as optrain from './optrain.js?v=20';
+import { noteFor } from './opnotes.js?v=20';
 
-const V = '19';
+const V = '20';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -1129,6 +1129,9 @@ function startGame(cfg) {
         rate = t('rtEnd', { a: r.r0, b: r.r1, d: signed(r.d) });
         sendLevel = true;
       } else { rate = t('rtEndNo'); rateDim = true; }
+    } else if (cfg.kind === 'free' && c.levelCounted) {   // taken back after the end and played on
+      const h = store.d.elo.hist.find(x => x.id === c.eloId);
+      rate = h ? t('rtCountedAs', { s: h.s }) : t('rtCounted'); rateDim = true;
     }
     c.counted = true;   // a game counts once in the statistics, also after undo
     keepGame(won ? 1 : lost ? 0 : 0.5);
@@ -1388,6 +1391,8 @@ async function openAnalysis(game) {
 // MY GAMES: look back at your last games against the computer (games.js), a star keeps a game for good
 // =====================================================================================
 const resOf = g => t(g.s === 1 ? 'rsW' : g.s === 0 ? 'rsL' : g.s === null ? 'gmOpen' : 'rsD');
+// a game that counted: with the first result, also when you took moves back after the end and played on
+const countText = (g, h) => t(h.s === g.s ? 'gmCounts' : 'gmCountsAs', { d: signed(h.d), s: h.s });
 const gameName = g => resOf(g) + (g.l === 'friend' ? ' · ' + t('frVs', { n: g.o || t('frFriend') }) : Object.keys(LEVELS).includes(g.l) ? ' · ' + LEVELS[g.l].label : '');
 function gameDate(ms) {
   const d = new Date(ms), o = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
@@ -1437,7 +1442,13 @@ function renderGames() {
   if (gmPick) gmPick = new Set([...gmPick].filter(id => L.some(g => g.id === id)));
   $('gmMsg').textContent = gmNote;
   $('gamesInfo').textContent = t(gmPick ? 'gmPickInfo' : L.length ? 'gmInfo' : 'gmNone', { n: games.RECENT });
-  $('gmCnt').textContent = L.length && !gmPick ? t('gmCnt', { a: cnt.size, n: L.length, b: Math.max(0, store.d.elo.n - cnt.size) }) : '';
+  $('gmCnt').textContent = L.length && !gmPick ? t('gmCnt', { a: cnt.size, n: L.length, b: Math.max(0, store.d.elo.n - cnt.size) }) : '';   // b: at the bottom (gmOut)
+  // games that count but are not in this list: the latest ones, so you can see which
+  const seen = new Set(cnt.values()), out = store.d.elo.hist.filter(h => !seen.has(h) && Number.isFinite(h.t)).sort((x, y) => y.t - x.t);
+  const nOut = Math.max(0, store.d.elo.n - cnt.size);
+  $('gmOut').innerHTML = !out.length || !L.length || gmPick ? '' : `<b>${esc(t('gmOut', { n: nOut }))}</b>` +
+    out.slice(0, 5).map(h => `<span>${esc(`${gameDate(h.t)} · ${gameName({ s: h.s, l: h.l })} (${signed(h.d)})`)}</span>`).join('') +
+    (nOut > 5 ? `<span>${esc(t('gmOutMore', { n: nOut - Math.min(5, out.length) }))}</span>` : '') + `<span>${esc(t('gmOutWhy'))}</span>`;
   $('gmChoose').classList.toggle('hidden', !L.length || !!gmPick);
   $('gmBar').classList.toggle('hidden', !gmPick);
   const bar = () => { $('gmDel').textContent = '🗑 ' + t('gmDelN', { n: gmPick.size }); $('gmDel').disabled = !gmPick.size; };
@@ -1448,7 +1459,7 @@ function renderGames() {
     if (Number.isFinite(g.acc)) bits.push(t('anAcc', { n: g.acc }));
     if (Number.isInteger(g.bl)) bits.push(t('gmBl', { n: g.bl }));
     const cls = g.s === 1 ? 'gW' : g.s === 0 ? 'gL' : '', sign = g.s === 1 ? '✓' : g.s === 0 ? '✕' : g.s === null ? '…' : '½';
-    const text = `<span class="num ${cls}" aria-hidden="true">${sign}</span><span class="it"><b>${esc(gameName(g))}</b><small>${esc(bits.join(' · '))}</small>${cnt.has(g.id) ? `<small class="cnt">${esc(t('gmCounts', { d: signed(cnt.get(g.id).d) }))}</small>` : WHY[g.w] && !g.e ? `<small>${esc(t('gmNo', { w: t(WHY[g.w]) }))}</small>` : ''}</span>`;
+    const text = `<span class="num ${cls}" aria-hidden="true">${sign}</span><span class="it"><b>${esc(gameName(g))}</b><small>${esc(bits.join(' · '))}</small>${cnt.has(g.id) ? `<small class="cnt">${esc(countText(g, cnt.get(g.id)))}</small>` : WHY[g.w] && !g.e ? `<small>${esc(t('gmNo', { w: t(WHY[g.w]) }))}</small>` : ''}</span>`;
     if (gmPick) return `<div class="gmRow"><button class="item pick" data-pick="${esc(g.id)}" role="checkbox" aria-checked="${gmPick.has(g.id)}">${text}${g.k ? '<span class="stars" aria-hidden="true">★</span>' : ''}<span class="tick" aria-hidden="true">✓</span></button></div>`;
     return `<div class="gmRow"><button class="item" data-g="${esc(g.id)}">${text}</button><button class="ghost sq star" data-star="${esc(g.id)}"></button></div>`;
   }).join('');
@@ -1493,7 +1504,7 @@ function openReplay(id, at = 0, from = 'games') {
   for (let j = 0; j < n; j += 2) list += `<span class="n">${j / 2 + 1}.</span>${cell(j)}${j + 1 < n ? cell(j + 1) : '<span></span>'}`;
   panel({
     title: gameName(g), sub: `${gameDate(g.t)} · ${t('gmYou', { c: t(g.c === 'w' ? 'whiteL' : 'blackL') })}`,
-    body: `<p class="minis"><button class="mini star" id="rpStar"></button><button class="mini" id="rpDel">🗑 ${esc(t('gmDelYes'))}</button></p>${lv ? `<p class="small cnt">${esc(t('rtEnd', { a: lv.r - lv.d, b: lv.r, d: signed(lv.d) }))}</p>` : ''}${list}</div>`,
+    body: `<p class="minis"><button class="mini star" id="rpStar"></button><button class="mini" id="rpDel">🗑 ${esc(t('gmDelYes'))}</button></p>${lv ? `<p class="small cnt">${esc(t('rtEnd', { a: lv.r - lv.d, b: lv.r, d: signed(lv.d) }))}${lv.s === g.s ? '' : '<br>' + esc(countText(g, lv))}</p>` : ''}${list}</div>`,
     ctl: [
       { label: '←', cls: 'ghost sq', aria: t('aBack'), fn: () => show(from) },
       { label: '◀', cls: 'ghost sq', id: 'rpPrev', aria: t('laPrev'), fn: () => goto(cur - 1) },

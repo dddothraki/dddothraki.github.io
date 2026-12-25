@@ -48,7 +48,8 @@ export function record({ id, t, l, c, m, s, o, e, w }) {
 }
 
 // Which of these games count for your level: a Map of game id -> its entry in the level's history (hist, see rating.js).
-// Games from before 'e' was kept are found by the same level, side and result at the same moment.
+// Games from before 'e' was kept are found by the same level, side and result at the same moment. After that the games you took back
+// after the end and played on: these counted with the first result, and ended again too soon after that to be a new game.
 export function counted(a, hist) {
   const out = new Map(), used = new Set(), pairs = [];
   for (const g of a) { const h = g.e && hist.find(x => x.id === g.e); if (h && !used.has(h)) { out.set(g.id, h); used.add(h); } }
@@ -59,7 +60,14 @@ export function counted(a, hist) {
       if (!used.has(h) && h.l === g.l && h.c === g.c && h.s === g.s && dt < 6e4) pairs.push([dt, g.id, h]);
     }
   }
-  for (const [, id, h] of pairs.sort((x, y) => x[0] - y[0])) if (!out.has(id) && !used.has(h)) { out.set(id, h); used.add(h); }
+  const take = L => { for (const [, id, h] of L.sort((x, y) => x[0] - y[0])) if (!out.has(id) && !used.has(h)) { out.set(id, h); used.add(h); } };
+  take(pairs);
+  const on = [];
+  for (const g of a) {
+    if (g.e || g.w || g.l === 'friend' || g.s === null || out.has(g.id)) continue;   // (w: a newer game that did not count)
+    for (const h of hist) if (!used.has(h) && h.l === g.l && h.c === g.c && g.t >= h.t && g.t - h.t < Math.min(6e5, own(g) * 2000)) on.push([g.t - h.t, g.id, h]);
+  }
+  take(on);
   return out;
 }
 
