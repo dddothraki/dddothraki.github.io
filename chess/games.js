@@ -1,12 +1,16 @@
 // Your games against the computer, kept on this device so you can look back at them.
 // The last RECENT games stay by themselves; a game with a star stays until you take the star off.
-// One game: { id, t (when, ms), l (computer level, or 'friend'), o (the friend's name), c (your side 'w' | 'b'), m ('e2e4 e7e5 ...'),
+// One game: { id (for a game against a friend see friendId), t (when, ms), l (computer level, or 'friend'), o (the friend's name), c (your side 'w' | 'b'), m ('e2e4 e7e5 ...'),
 //   s (1 won, 0.5 draw, 0 lost, null not finished), k (1 = star), acc (accuracy in %, once analysed),
-//   b (1 = your mistakes in it are already exercises, see practice.js), e (when it counted for your level: its id in the level's history) }
+//   b (1 = your mistakes in it are already exercises, see practice.js), e (when it counted for your level: its id in the level's history),
+//   w (help that made it not count: 'H' hint, 'U' undo, 'L' look ahead, 'A' analysis), bl (your blunders, once analysed) }
 export const RECENT = 10;
 // gamesAn2: the engine now keeps its whole example line; analyses from before (often a line of one move) are done again
 const KEY = 'dddchess.games', KEY_AN = 'dddchess.gamesAn2';
 try { localStorage.removeItem('dddchess.gamesAn'); } catch (e) {}
+// per finished, analysed game how many blunders you made: this stays when the game itself has gone from the list
+const KEY_PR = 'dddchess.progress', PR_MAX = 200, PR_MOVES = 5;   // games with fewer of your own moves say nothing
+const KEY_GONE = 'dddchess.gone';   // games against a friend that you deleted ({ id, m }): the room still knows them, but they stay away
 const AN_MAX = 60;   // analyses kept (about 5 kB each), so they can never fill the storage
 
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
@@ -25,18 +29,20 @@ export function list() {
 export const find = id => list().find(g => g.id === id) || null;
 
 // Add a game, or update it when it is already there. Only a new game pushes out an old one.
-export function record({ id, t, l, c, m, s, o, e }) {
+export function record({ id, t, l, c, m, s, o, e, w }) {
   let a = list();
+  if (gone().some(x => x.id === id)) return true;
   const old = a.find(g => g.id === id);
   const add = typeof o === 'string' && o ? { o } : {};
   if (typeof e === 'string' && e) add.e = e;
+  if (typeof w === 'string' && w) add.w = w; else if (old) delete old.w;
   if (old) {
-    if (old.m !== m) { if (old.acc !== undefined) dropAnalysis([id]); delete old.acc; delete old.b; }
+    if (old.m !== m) { if (old.acc !== undefined) dropAnalysis([id]); delete old.acc; delete old.b; delete old.bl; dropProgress([id]); }
     Object.assign(old, { t, l, c, m, s }, add);
   } else {
     a = [{ id, t, l, c, m, s, ...add }, ...a].sort((x, y) => y.t - x.t);
     const out = a.filter((g, i) => i >= RECENT && !g.k && g.id !== id);
-    if (out.length) { a = a.filter(g => !out.includes(g)); dropAnalysis(out.map(g => g.id)); }
+    if (out.length) { keepProgress(out); a = a.filter(g => !out.includes(g)); dropAnalysis(out.map(g => g.id)); }
   }
   return write(KEY, a);
 }
@@ -70,8 +76,59 @@ export function remove(ids) {
   const a = list(), left = a.filter(g => !ids.includes(g.id));
   if (left.length === a.length) return true;
   if (!write(KEY, left)) return false;
-  dropAnalysis(ids);
+  dropAnalysis(ids); dropProgress(ids);
+  const fr = a.filter(g => ids.includes(g.id) && g.l === 'friend').map(g => ({ id: g.id, m: g.m }));
+  if (fr.length) write(KEY_GONE, [...gone(), ...fr].slice(-50));
   return true;
+}
+const gone = () => { const a = read(KEY_GONE, []); return Array.isArray(a) ? a.filter(x => x && typeof x.id === 'string' && typeof x.m === 'string') : []; };
+
+// The id of a game against a friend, the same one each time you come back to the room: 'fr.<room>.<round>'. A room that was not used
+// for a day starts again at round 1: another game then gets '.2', '.3' ... behind it. Only the newest number can still be this game.
+// c: your side, m: the moves so far ('' at the start)
+const ROOM_DAY = 24 * 3600e3;
+export function friendId(code, round, c, m, now = Date.now()) {
+  const a = list(), del = gone(), recent = g => Math.abs(now - g.t) < ROOM_DAY, base = `fr.${code}.${round}`;
+  const nr = id => (id === base ? 1 : id.startsWith(base + '.') ? +id.slice(base.length + 1) || 0 : 0);
+  const top = Math.max(0, ...[...a, ...del].map(x => nr(x.id)));
+  if (!top) {   // maybe a game from before these ids
+    const old = m && (a.find(x => x.l === 'friend' && !x.id.startsWith('fr.') && x.c === c && x.m === m && recent(x)) || del.find(x => !x.id.startsWith('fr.') && x.m === m));
+    return old ? old.id : base;
+  }
+  const id = top > 1 ? `${base}.${top}` : base, g = a.find(x => x.id === id), d = del.find(x => x.id === id);
+  const same = d ? m.startsWith(d.m) : g ? g.m === m || (g.s === null && (recent(g) || (!!m && m.startsWith(g.m)))) : false;
+  return same ? id : `${base}.${top + 1}`;
+}
+
+// ---------- your progress: blunders per game ----------
+const own = g => { const n = g.m.split(' ').length; return g.c === 'w' ? Math.ceil(n / 2) : Math.floor(n / 2); };
+const readPr = () => { const a = read(KEY_PR, []); return Array.isArray(a) ? a.filter(x => x && typeof x.id === 'string' && Number.isFinite(x.t) && Number.isInteger(x.bl) && x.bl >= 0) : []; };
+function keepProgress(L) {
+  const a = readPr(), has = new Set(a.map(x => x.id));
+  const add = L.filter(g => Number.isInteger(g.bl) && g.s !== null && !has.has(g.id) && own(g) >= PR_MOVES)
+    .map(g => ({ id: g.id, t: g.t, l: g.l, c: g.c, s: g.s, bl: g.bl, acc: g.acc, ...(g.o ? { o: g.o } : {}) }));
+  if (!add.length) return a;
+  const all = a.concat(add).sort((x, y) => x.t - y.t).slice(-PR_MAX);
+  write(KEY_PR, all);
+  return all;
+}
+function dropProgress(ids) { const a = readPr(), left = a.filter(x => !ids.includes(x.id)); if (left.length !== a.length) write(KEY_PR, left); }
+// the finished, analysed games, the oldest first: [{ id, t, l, c, s, o, bl, acc }, ...]
+export const progress = () => keepProgress(list()).slice().sort((x, y) => x.t - y.t);
+// the analysis of this game (with these moves) found bl blunders
+export function blunders(id, m, bl) {
+  const a = list(), g = a.find(x => x.id === id);
+  if (!g || g.m !== m) return false;
+  if (g.bl !== bl) { g.bl = bl; if (!write(KEY, a)) return false; dropProgress([id]); }
+  keepProgress([g]);
+  return true;
+}
+// Fewer blunders lately? The last k games (at most 5) against the k before them: { k, a (now), b (before) }, null with too few games.
+export function trend(P) {
+  const k = Math.min(5, Math.floor(P.length / 2));
+  if (k < 2) return null;
+  const avg = L => Math.round(10 * L.reduce((s, x) => s + x.bl, 0) / L.length) / 10;
+  return { k, a: avg(P.slice(-k)), b: avg(P.slice(-2 * k, -k)) };
 }
 
 // your mistakes in this game (with these moves) are now exercises

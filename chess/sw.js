@@ -1,7 +1,7 @@
 // Offline support for Dddothraki 3D-Chess: keep a copy of the app, use the network when it is there.
-const CACHE = 'dddchess-18';
-const FILES = ['./', './index.html', './app.js?v=18', './rules.js', './engine.js?v=18', './lessons.js?v=15', './i18n.js?v=15', './lang-nl.js?v=15', './lang-de.js?v=15',
-  './board3d.js?v=18', './board2d.js?v=18', './ai-worker.js?v=18', './coach.js?v=18', './rating.js?v=18', './account.js?v=18', './games.js?v=18', './practice.js?v=18', './online.js?v=18', './puzzle.js?v=18', './puzzles.js?v=18', './openings.js?v=18', './optrain.js?v=18', './opnotes.js?v=18', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', '../dash/vendor/three.module.min.js'];
+const CACHE = 'dddchess-19';
+const FILES = ['./', './index.html', './app.js?v=19', './rules.js', './engine.js?v=19', './lessons.js?v=16', './i18n.js?v=16', './lang-nl.js?v=16', './lang-de.js?v=16',
+  './board3d.js?v=19', './board2d.js?v=19', './ai-worker.js?v=19', './coach.js?v=19', './rating.js?v=19', './account.js?v=19', './games.js?v=19', './practice.js?v=19', './online.js?v=19', './puzzle.js?v=19', './puzzles.js?v=19', './openings.js?v=19', './optrain.js?v=19', './opnotes.js?v=19', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', '../dash/vendor/three.module.min.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

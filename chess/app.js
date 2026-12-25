@@ -2,19 +2,19 @@
 import { Position, sqParse, sqName, mFrom, mTo, mPromo, WHITE, BLACK, START_FEN } from './rules.js';
 // lessons.js, i18n.js and lang-*.js carry ?v=: steps are matched by number, so they must always be the same version.
 // Same URL for lessons.js here and in i18n.js, or the browser loads it twice.
-import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=15';
-import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=15';
-import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, lineLen, LEARN, QUICK_MATE } from './coach.js?v=18';   // keep ?v= the same as V
-import { addGame, suggest, signed, START } from './rating.js?v=18';
-import { syncLevel, syncPuzzles, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=18';
-import * as games from './games.js?v=18';
-import * as practice from './practice.js?v=18';
-import * as online from './online.js?v=18';
-import * as puzzle from './puzzle.js?v=18';
-import * as optrain from './optrain.js?v=18';
-import { noteFor } from './opnotes.js?v=18';
+import { LESSONS, CHAPTERS, CHALLENGES, LEVELS } from './lessons.js?v=16';
+import { t, san, lang, setLang, onLang, applyPage } from './i18n.js?v=16';
+import { analyseGame, tipFor, isMistake, dangerFor, lookAhead, judgeTry, tipForTry, lineLen, LEARN, QUICK_MATE } from './coach.js?v=19';   // keep ?v= the same as V
+import { addGame, suggest, signed, START } from './rating.js?v=19';
+import { syncLevel, syncPuzzles, linkedName, keyFor, fmtKey, gameId, serverLive, isLive } from './account.js?v=19';
+import * as games from './games.js?v=19';
+import * as practice from './practice.js?v=19';
+import * as online from './online.js?v=19';
+import * as puzzle from './puzzle.js?v=19';
+import * as optrain from './optrain.js?v=19';
+import { noteFor } from './opnotes.js?v=19';
 
-const V = '18';
+const V = '19';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -216,18 +216,20 @@ const SCREENS = ['menu', 'lessons', 'challenges', 'free', 'games', 'practice', '
 function show(id) {
   for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
   if (id !== 'game') setCtrl(null);
+  counting++;   // stops countBlunders of the screen before
   if (id === 'menu') renderMenu();
   if (id === 'lessons') renderLessonList();
   if (id === 'challenges') renderChallengeList();
   if (id === 'free') { if (!link.open) link.msg = ''; drawFree(); renderFree(); checkServer({ quiet: true }); }
-  if (id === 'games') { gmPick = null; gmNote = ''; renderGames(); }
+  if (id === 'games') { gmPick = null; gmNote = ''; renderGames(); countBlunders(() => { if (!gmPick) renderGames(); }); }
   if (id === 'friend') { renderFriend(); if (!fr.room) frLoadTop(); }
   if (id === 'puzzles') renderPuzzles();
   if (id === 'openings') renderOpenings();
   search = null;   // stops looking for blunders in your games
-  if (id === 'practice') { prNote = null; collectGames(); renderPractice(); }
+  if (id === 'practice') { prNote = null; pgSel = ''; collectGames(); renderPractice(); countBlunders(renderPractice); }
   if (id === 'game' && board) { board.resize(); }
 }
+let counting = 0;    // countBlunders: a higher number stops the one that is running
 let search = null;   // looking for blunders in your games (findBlunders): how far it is
 let promoResolve = null;
 function closeOverlays() {
@@ -836,7 +838,7 @@ function startGame(cfg) {
     if (cfg.kind !== 'free' || !c.moves.length || (s === null && (c.kept === 'done' || (!c.kept && myMoves() < QUIT_LOSS)))) return;
     const m = c.moves.join(' ');
     if (c.kept === 'done') { const g = games.find(c.gid); if (g && g.k && g.m !== m) { c.gid = gameId(); c.eloId = ''; } }   // a finished game with a star stays as it was
-    games.record({ id: c.gid, t: Date.now(), l: cfg.level, c: cfg.side, m, s, e: c.eloId });
+    games.record({ id: c.gid, t: Date.now(), l: cfg.level, c: cfg.side, m, s, e: c.eloId, w: c.hints ? 'H' : c.undone ? 'U' : c.looked ? 'L' : c.peeked ? 'A' : '' });
     c.kept = s === null ? 'part' : 'done';
   };
   const rated = () => cfg.kind === 'free' && !c.hints && !c.undone && !c.peeked && !c.looked;
@@ -1256,7 +1258,7 @@ async function openAnalysis(game) {
     game.keep({ key: game.moves.join(' '), data: A, evals });
   }
 
-  if (game.id) collectGame(game.id);   // your mistakes become exercises
+  if (game.id) { collectGame(game.id); games.blunders(game.id, game.moves.join(' '), A.summary.counts.blunder); }   // your mistakes become exercises
   const P = A.plies, S = A.summary;
   let cur = -1;                      // -1: the summary; 0..n-1: looking at move cur; n: the end position
   const vt = cat => `<span class="vt ${CAT_CLS[cat]}">${esc(t(CAT_CLS[cat]))}</span>`;
@@ -1411,6 +1413,7 @@ function wireStar(el, id, text = true, name = '') {
 }
 const starButton = id => ({ label: '', cls: 'ghost star', fn: () => {}, wire: el => wireStar(el, id) });
 
+const WHY = { H: 'gmNoH', U: 'gmNoU', L: 'gmNoL', A: 'gmNoA' };   // the help that made a game not count
 let gmPick = null;   // the games ticked to delete (a Set of ids), null when you are not choosing
 let gmNote = '';     // what just happened ("2 games deleted")
 
@@ -1443,8 +1446,9 @@ function renderGames() {
     const n = g.m.split(' ').length, mine = g.c === 'w' ? Math.ceil(n / 2) : Math.floor(n / 2);
     const bits = [t(g.c === 'w' ? 'cWhite' : 'cBlack'), t('gmMoves', { n: mine }), gameDate(g.t)];
     if (Number.isFinite(g.acc)) bits.push(t('anAcc', { n: g.acc }));
+    if (Number.isInteger(g.bl)) bits.push(t('gmBl', { n: g.bl }));
     const cls = g.s === 1 ? 'gW' : g.s === 0 ? 'gL' : '', sign = g.s === 1 ? '✓' : g.s === 0 ? '✕' : g.s === null ? '…' : '½';
-    const text = `<span class="num ${cls}" aria-hidden="true">${sign}</span><span class="it"><b>${esc(gameName(g))}</b><small>${esc(bits.join(' · '))}</small>${cnt.has(g.id) ? `<small class="cnt">${esc(t('gmCounts', { d: signed(cnt.get(g.id).d) }))}</small>` : ''}</span>`;
+    const text = `<span class="num ${cls}" aria-hidden="true">${sign}</span><span class="it"><b>${esc(gameName(g))}</b><small>${esc(bits.join(' · '))}</small>${cnt.has(g.id) ? `<small class="cnt">${esc(t('gmCounts', { d: signed(cnt.get(g.id).d) }))}</small>` : WHY[g.w] && !g.e ? `<small>${esc(t('gmNo', { w: t(WHY[g.w]) }))}</small>` : ''}</span>`;
     if (gmPick) return `<div class="gmRow"><button class="item pick" data-pick="${esc(g.id)}" role="checkbox" aria-checked="${gmPick.has(g.id)}">${text}${g.k ? '<span class="stars" aria-hidden="true">★</span>' : ''}<span class="tick" aria-hidden="true">✓</span></button></div>`;
     return `<div class="gmRow"><button class="item" data-g="${esc(g.id)}">${text}</button><button class="ghost sq star" data-star="${esc(g.id)}"></button></div>`;
   }).join('');
@@ -1464,8 +1468,8 @@ function wireGames() {
   $('gmDel').onclick = () => { if (gmPick && gmPick.size) askDelete([...gmPick], note => { gmPick = null; gmNote = note; renderGames(); }); };
 }
 
-// play through a kept game; at: how many moves are on the board
-function openReplay(id, at = 0) {
+// play through a kept game; at: how many moves are on the board, from: the screen to go back to
+function openReplay(id, at = 0, from = 'games') {
   const g = games.find(id);
   if (!g) return show('games');
   const pos = [new Position()], ms = [], sans = [];   // pos[i]: the position after i moves
@@ -1491,12 +1495,12 @@ function openReplay(id, at = 0) {
     title: gameName(g), sub: `${gameDate(g.t)} · ${t('gmYou', { c: t(g.c === 'w' ? 'whiteL' : 'blackL') })}`,
     body: `<p class="minis"><button class="mini star" id="rpStar"></button><button class="mini" id="rpDel">🗑 ${esc(t('gmDelYes'))}</button></p>${lv ? `<p class="small cnt">${esc(t('rtEnd', { a: lv.r - lv.d, b: lv.r, d: signed(lv.d) }))}</p>` : ''}${list}</div>`,
     ctl: [
-      { label: '←', cls: 'ghost sq', aria: t('aBack'), fn: () => show('games') },
+      { label: '←', cls: 'ghost sq', aria: t('aBack'), fn: () => show(from) },
       { label: '◀', cls: 'ghost sq', id: 'rpPrev', aria: t('laPrev'), fn: () => goto(cur - 1) },
       { label: '▶', cls: 'go sq', id: 'rpNext', aria: t('laNext'), fn: () => goto(cur + 1, true) },
       { label: t('bAnalyze'), cls: 'ghost', fn: () => openAnalysis({
         id, fen: START_FEN, moves, side: g.c, kind: 'free', over, old: true, evals: n === g.m.split(' ').length ? games.analysisOf(id) : null,
-        keep: a => games.keepAnalysis(id, a.key, a.data.summary.acc, a.evals), back: () => openReplay(id, cur),
+        keep: a => games.keepAnalysis(id, a.key, a.data.summary.acc, a.evals), back: () => openReplay(id, cur, from),
       }) },
     ],
   });
@@ -1562,7 +1566,52 @@ function collectGame(id) {
   if (n >= 0) games.collected(id, g.m);
   return Math.max(0, n);
 }
+// blunders of games that were analysed before these were counted: one game at a time, then draw the screen again
+function countBlunders(draw) {
+  const run = ++counting, todo = games.list().filter(g => g.acc !== undefined && g.bl === undefined);
+  let n = 0;
+  const step = () => {
+    if (run !== counting) return;   // another screen
+    const g = todo.shift(), evals = g && games.analysisOf(g.id);
+    let ok = !!g;
+    if (evals) {
+      try { ok = games.blunders(g.id, g.m, analyseGame({ fen: START_FEN, moves: g.m.split(' '), evals, userSide: g.c }).summary.counts.blunder) || !games.find(g.id); n++; } catch (e) { console.warn(e); }
+    }
+    if (ok) setTimeout(step, 10); else if (n) draw();   // done, or it could not be kept (storage full)
+  };
+  if (todo.length) setTimeout(step, 100);
+}
 function collectGames() { for (const g of games.list()) if (!g.b && g.acc !== undefined) collectGame(g.id); }
+
+// your progress: a bar per game with how many blunders you made, and whether that gets better
+const PG_BARS = 12;
+let pgSel = '';   // the bar you tapped (id of the game)
+function progressHtml() {
+  const P = games.progress();
+  if (!P.length) return '';
+  const L = P.slice(-PG_BARS), top = Math.max(1, ...L.map(x => x.bl)), tr = games.trend(P);
+  const num = x => x.toLocaleString(lang(), { maximumFractionDigits: 1 });
+  const text = !tr ? t('pgMore', { n: 4 - P.length }) : t(tr.a < tr.b ? 'pgLess' : tr.a > tr.b ? 'pgUp' : 'pgSame', { k: tr.k, a: num(tr.a), b: num(tr.b) });
+  const day = ms => new Date(ms).toLocaleDateString(lang(), { day: 'numeric', month: 'short' });
+  return `<div class="anH">${esc(t('pgTitle'))}</div><p class="small">${esc(text)}</p>
+    <div class="pgBars">${L.map((x, i) => `<button class="pgB${x.bl ? '' : ' zero'}" data-pg="${i}" aria-pressed="false" aria-label="${esc(pgLine(x))}"><b>${x.bl}</b><i style="height:${Math.max(3, Math.round(64 * x.bl / top))}px"></i></button>`).join('')}</div>
+    <div class="pgAx${L.length < 7 ? ' few' : ''}">${L.map((x, i) => (i === 0 || i === L.length - 1 ? `<span>${esc(day(x.t))}</span>` : L.length < 7 ? '<span></span>' : '')).join('')}</div>
+    <p class="small" id="pgTip" role="status">${esc(t('pgTap'))}</p>`;
+}
+const pgLine = x => [gameDate(x.t), gameName(x), t('gmBl', { n: x.bl }), Number.isFinite(x.acc) ? t('anAcc', { n: x.acc }) : ''].filter(Boolean).join(' · ');
+function wireProgress() {
+  const L = games.progress().slice(-PG_BARS), bars = [...$('prBox').querySelectorAll('[data-pg]')];
+  for (const b of bars) b.onclick = () => {
+    const x = L[+b.dataset.pg];
+    if (!x) return;
+    pgSel = x.id;
+    for (const y of bars) { y.classList.toggle('on', y === b); y.setAttribute('aria-pressed', y === b); }
+    $('pgTip').innerHTML = esc(pgLine(x)) + (games.find(x.id) ? `<br><button class="mini" id="pgSee" style="margin-top:6px">${esc(t('pgSee'))}</button>` : '');
+    if ($('pgSee')) $('pgSee').onclick = () => openReplay(x.id, 0, 'practice');
+  };
+  const i = pgSel ? L.findIndex(x => x.id === pgSel) : -1;   // drawn again: keep it
+  if (bars[i]) bars[i].onclick();
+}
 
 function renderPractice() {
   const n = practice.counts(), todo = games.list().filter(g => !g.b).length, all = n.due + n.later + n.learned;
@@ -1583,7 +1632,8 @@ function renderPractice() {
       : (!n.due && all ? `<p class="task">${esc(t('bpToday') + (n.later ? ' ' + nextBack(n.next) : ''))}</p>` : '') + find +
         (!n.due && extra ? `<button id="prExtra" class="ghost">${esc(t('bpExtra', { n: extra }))}</button>` : '') +
         (!all && !todo ? `<button id="prPlay" class="go big mid">${esc(t('mFree'))}</button>` : '')) +
-    (top ? `<div class="anH">${esc(t('bpWhere'))}</div><ul class="pts">${top}</ul>` : '');
+    (top ? `<div class="anH">${esc(t('bpWhere'))}</div><ul class="pts">${top}</ul>` : '') + progressHtml();
+  wireProgress();
   const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
   on('prGo', () => startPractice(practice.next(PR_SET)));
   on('prExtra', () => startPractice(practice.next(PR_SET, { extra: true }), { extra: true }));
@@ -1614,7 +1664,10 @@ async function findBlunders() {
     const evals = await engineResults(before, i => { if (search !== run) return false; run.a = i; searchBar(); });
     if (search !== run) return;
     if (!evals) { failed = true; break; }
-    try { games.keepAnalysis(g.id, g.m, analyseGame({ fen: START_FEN, moves, evals, userSide: g.c }).summary.acc, evals); } catch (e) { console.warn(e); failed = true; break; }
+    try {
+      const S = analyseGame({ fen: START_FEN, moves, evals, userSide: g.c }).summary;
+      games.keepAnalysis(g.id, g.m, S.acc, evals); games.blunders(g.id, g.m, S.counts.blunder);
+    } catch (e) { console.warn(e); failed = true; break; }
     found += collectGame(g.id);
     if (!(games.find(g.id) || { b: 1 }).b) { failed = true; break; }   // it could not be kept (storage full)
   }
@@ -2082,6 +2135,7 @@ async function frOpen(code, isNew = false, quiet = false) {
   r.on('room', m => {
     if (fr.room !== r) return;
     fr.info = m; fr.infoAt = performance.now();
+    if (fr.game && m.round < fr.game.round) fr.game = null;   // the room started again after a day: another game
     if (quiet) {
       quiet = false;
       // no game going on: don't sit in the room (your friend would see you there); the menu offers to go back
@@ -2287,7 +2341,7 @@ function frMake(m, prev) {
   const c = {
     round: m.round, side, pos: new Position(), last: 0, moves: [], sans: [], extra: [], token: 0,
     over: m.status !== 'play', result: m.result, count: m.count, offer: m.offer, clock: null, clockAt: 0, pending: 0,
-    gid: prev ? prev.gid : gameId(), kept: prev ? prev.kept : false, opp: frOppName(),
+    gid: prev ? prev.gid : games.friendId(fr.room.code, m.round, side, m.moves.join(' ')), kept: prev ? prev.kept : false, opp: frOppName(),
     canMove: () => !c.over && !c.animating && !c.pending && fr.room && fr.room.state === 'open' && c.pos.turn === userTurn,
     baseMarks: () => [...stdMarks(c.pos, c.last), ...c.extra],
   };
@@ -2295,6 +2349,8 @@ function frMake(m, prev) {
   const setClock = k => { c.clock = k; c.clockAt = performance.now(); };
   setClock(m.clock);
   const active = () => ctrl === c;
+  // your results against this friend count a game once: '<room>.<round>', or longer when the room started again (games.friendId)
+  const resultKey = () => (c.gid.startsWith('fr.') ? c.gid.slice(3) : `${fr.room ? fr.room.code : ''}.${c.round}`);
   const mine = () => c.moves.filter((u, i) => (i % 2 === 0) === (side === 'w')).length;
   c.onBlockedClick = () => {
     if (c.over) return;
@@ -2304,10 +2360,10 @@ function frMake(m, prev) {
   };
   const keep = () => {
     if (c.moves.length < 2 && !c.over) return;
-    if (c.kept && !games.find(c.gid)) return;   // you deleted it under "My games"
     const s = !c.over || !c.result ? null : c.result.winner === null ? (c.result.why === 'abort' ? null : 0.5) : c.result.winner === side ? 1 : 0;
     if (c.result && c.result.why === 'abort' && c.moves.length < 2) return;
-    games.record({ id: c.gid, t: Date.now(), l: 'friend', o: c.opp, c: side, m: c.moves.join(' '), s });
+    const moves = c.moves.join(' '), g = games.find(c.gid);
+    if (!g || g.m !== moves || g.s !== s) games.record({ id: c.gid, t: Date.now(), l: 'friend', o: c.opp, c: side, m: moves, s });   // (back in the room: nothing new, keep its date)
     c.kept = true;
   };
   // ---- the panel ----
@@ -2482,7 +2538,7 @@ function frMake(m, prev) {
     }
     keep();
     const R = c.result || {}, won = R.winner === side, lost = R.winner && !won;
-    if (R.why !== 'abort' && first) online.addFriendGame(`${fr.room ? fr.room.code : ''}.${c.round}`, c.opp, won ? 1 : lost ? 0 : 0.5);
+    if (R.why !== 'abort' && first) online.addFriendGame(resultKey(), c.opp, won ? 1 : lost ? 0 : 0.5);
     if (active()) { setCtl(ctlNow()); status(); }
     renderFriend();
     if (!first || m.quiet || !active()) return;
@@ -2520,7 +2576,7 @@ function frMake(m, prev) {
   };
   // a game that ended while this device was away: still in your results against this friend
   if (c.over && c.result && c.result.why !== 'abort' && fr.room) {
-    online.addFriendGame(`${fr.room.code}.${c.round}`, c.opp, c.result.winner === side ? 1 : c.result.winner ? 0 : 0.5);
+    online.addFriendGame(resultKey(), c.opp, c.result.winner === side ? 1 : c.result.winner ? 0 : 0.5);
     keep();
   }
   return c;
